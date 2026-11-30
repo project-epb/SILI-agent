@@ -14,7 +14,10 @@ export default class WordArt extends BaseSticker {
     super(ctx)
 
     ctx
-      .command('sticker.wordart [text:text]', '我已经完全学会了设计')
+      .command('sticker.wordart [text:text]', '我已经完全学会了设计', {
+        descriptionForAgents:
+          '把一句话做成随机的土味审丑海报：彩虹渐变字、Win98 弹窗、满屏 emoji、乱换字体，不填文字默认「我已经完全学会了设计」',
+      })
       .alias('wordart')
       .option('seed', '-s <seed:string>', { hidden: true })
       .action(async ({ options }, text) => {
