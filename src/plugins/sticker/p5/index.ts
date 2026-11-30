@@ -6,13 +6,17 @@ import { pathToFileURL } from 'node:url'
 
 import { BaseSticker } from '../_base'
 
-const LIMITS = { title: 20, body: 120, sign: 20 }
+const LIMITS = { subtitle: 30, title: 20, body: 160, sign: 20 }
 
-/** First line (or the part before `|`) is the title; the rest is the body. */
+/**
+ * Sections are separated by newlines or `|`: one section is the body; two are
+ * title + body; three or more are subtitle + title + body (rest kept as lines).
+ */
 function splitText(text: string) {
-  const m = text.match(/^([^\n|｜]*)[\n|｜]([\s\S]*)$/)
-  if (!m) return { title: '', body: text.trim() }
-  return { title: m[1].trim(), body: m[2].trim() }
+  const parts = text.split(/\n|\||｜/).map((x) => x.trim()).filter(Boolean)
+  if (parts.length <= 1) return { subtitle: '', title: '', body: parts[0] || '' }
+  if (parts.length === 2) return { subtitle: '', title: parts[0], body: parts[1] }
+  return { subtitle: parts[0], title: parts[1], body: parts.slice(2).join('\n') }
 }
 
 export default class P5 extends BaseSticker {
@@ -22,18 +26,18 @@ export default class P5 extends BaseSticker {
     ctx
       .command('sticker.p5 [text:text]', '偷走你的心', {
         descriptionForAgents:
-          '生成红黑拼贴风格的「预告信」图片，每个字剪成不同字体的贴纸。第一行（或 | 前）是标题、其余是正文，只给一段就只有正文、标题默认「预告信」；不填默认「你的心 我收下了」；落款默认发送者昵称，-f 可改',
+          '生成 P5 风格的「预告信」图片：红黑同心圆背景，每个字剪成黑白灰剪贴字。用换行或 | 分段：一段=正文；两段=标题|正文；三段及以上=副标题|标题|正文（后续段落各成一行）。标题默认「预告信」，正文默认「你的心 我收下了」，落款默认发送者昵称，-f 可改',
       })
       .alias('预告信')
       .option('from', '-f <name:string> 落款')
       .option('seed', '-s <seed:string>', { hidden: true })
       .action(async ({ session, options }, text) => {
-        const { title, body } = splitText(text?.trim() || '')
+        const { subtitle, title, body } = splitText(text?.trim() || '')
         const sign = (options?.from ?? session?.username ?? '').trim()
-        const fields = { title, body, sign }
+        const fields = { subtitle, title, body, sign }
         for (const key of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) {
           if (Array.from(fields[key]).length > LIMITS[key])
-            return `预告信写太长了，${{ title: '标题', body: '正文', sign: '落款' }[key]}最多 ${LIMITS[key]} 个字`
+            return `预告信写太长了，${{ subtitle: '副标题', title: '标题', body: '正文', sign: '落款' }[key]}最多 ${LIMITS[key]} 个字`
         }
         return this.shot(fields, options?.seed || randomUUID())
       })
