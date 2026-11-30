@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="UTF-8" />
+    <title>p5</title>
+    <!--
+      Ransom-note "calling card" poster. Query params: title, body, sign, seed.
+      Every glyph is cut out separately with its own font, colors, tilt and
+      shape. Fonts: see ../_lib/web-fonts.js.
+      All randomness is drawn up front; render() must stay RNG-free because it
+      runs a timing-dependent number of times while fitting.
+    -->
+    <link rel="stylesheet" href="../_lib/fonts.css" />
+    <script src="../_lib/web-fonts.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { background: #000; }
+      #sticker { position: relative; overflow: hidden; font-family: WA85, sans-serif; }
+      .layer { position: absolute; inset: 0; }
+      .card {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        z-index: 10;
+      }
+      .block {
+        display: flex;
+        flex-wrap: wrap;
+        align-content: center;
+        align-items: center;
+        overflow: hidden;
+      }
+      .g {
+        display: inline-block;
+        line-height: 1;
+        white-space: pre;
+      }
+      .gap { display: inline-block; }
+      .mark { position: absolute; z-index: 5; line-height: 1; }
+    </style>
+  </head>
+  <body>
+    <div id="sticker"></div>
+    <script>
+      ;(() => {
+        const params = new URLSearchParams(location.search)
+        const TITLE = (params.get('title') || '预告信').trim()
+        const BODY = (params.get('body') || '你的心 我收下了').trim()
+        const SIGN = (params.get('sign') || '').trim()
+        const SEED = params.get('seed') || String(Math.random())
+
+        // ── seeded RNG ─────────────────────────────────────────
+        let h = 1779033703 ^ SEED.length
+        for (let i = 0; i < SEED.length; i++) {
+          h = Math.imul(h ^ SEED.charCodeAt(i), 3432918353)
+          h = (h << 13) | (h >>> 19)
+        }
+        let s = h >>> 0
+        const rand = () => {
+          s = (s + 0x6d2b79f5) | 0
+          let t = Math.imul(s ^ (s >>> 15), 1 | s)
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+        }
+        const rr = (a, b) => a + rand() * (b - a)
+        const ri = (a, b) => Math.floor(rr(a, b + 1))
+        const pick = (arr) => arr[Math.floor(rand() * arr.length)]
+        const chance = (p) => rand() < p
+
+        const el = (tag, props = {}, style = {}) => {
+          const e = document.createElement(tag)
+          Object.assign(e, props)
+          Object.assign(e.style, style)
+          return e
+        }
+
+        const RED = '#e60012'
+        const INK = '#0b0b0b'
+        const PAPER = '#f4efe6'
+
+        // ── canvas ─────────────────────────────────────────────
+        const [W, H] = pick([[1080, 1440], [1440, 1080], [1200, 1200]])
+        const U = Math.min(W, H) / 1080
+        const root = document.getElementById('sticker')
+        Object.assign(root.style, { width: W + 'px', height: H + 'px', background: RED })
+
+        // red field with irregular black rays from an off-center point
+        const cx = rr(30, 70), cy = rr(25, 60)
+        let deg = 0
+        const rays = []
+        while (deg < 360) {
+          const red = rr(4, 14), black = rr(2, 9)
+          rays.push(`${RED} ${deg}deg ${deg + red}deg`, `${INK} ${deg + red}deg ${deg + red + black}deg`)
+          deg += red + black
+        }
+        root.append(el('div', { className: 'layer' }, {
+          background: `conic-gradient(from ${rr(0, 360)}deg at ${cx}% ${cy}%, ${rays.join(',')})`,
+        }))
+        // red core so the rays read as bursting out
+        root.append(el('div', { className: 'layer' }, {
+          background: `radial-gradient(circle at ${cx}% ${cy}%, ${RED} 0 ${rr(18, 28)}%, transparent ${rr(30, 40)}%)`,
+        }))
+        // halftone dots
+        root.append(el('div', { className: 'layer' }, {
+          backgroundImage: `radial-gradient(${INK} ${rr(2, 3.5) * U}px, transparent ${rr(4, 5) * U}px)`,
+          backgroundSize: `${14 * U}px ${14 * U}px`,
+          opacity: 0.35,
+          WebkitMaskImage: `linear-gradient(${ri(0, 360)}deg, #000, transparent 60%)`,
+        }))
+        // big black shards
+        for (let i = 0, n = ri(2, 4); i < n; i++) {
+          const pts = Array.from({ length: 3 }, () => `${rr(-10, 110)}% ${rr(-10, 110)}%`).join(',')
+          root.append(el('div', { className: 'layer' }, {
+            background: chance(0.7) ? INK : PAPER,
+            clipPath: `polygon(${pts})`,
+            opacity: chance(0.5) ? 1 : 0.85,
+            width: rr(25, 50) + '%', height: rr(20, 45) + '%',
+            left: rr(-10, 80) + '%', top: rr(-10, 80) + '%',
+            right: 'auto', bottom: 'auto',
+          }))
+        }
+
+        // ── card ───────────────────────────────────────────────
+        const cw = W * rr(0.74, 0.82), ch = H * rr(0.7, 0.78)
+        const card = el('div', { className: 'card' }, {
+          left: (W - cw) / 2 + 'px', top: (H - ch) / 2 + 'px',
+          width: cw + 'px', height: ch + 'px',
+          transform: `rotate(${rr(-5, 5)}deg)`,
+          padding: `${50 * U}px ${46 * U}px ${40 * U}px`,
+          gap: `${24 * U}px`,
+        })
+        // paper with slightly torn corners, a hard black offset shadow behind
+        const j = () => rr(0, 3) + '%'
+        const tear = `polygon(${j()} ${j()}, calc(100% - ${j()}) ${j()}, 100% calc(100% - ${j()}), ${j()} 100%)`
+        const shadow = el('div', { className: 'layer' }, { background: INK, clipPath: tear, transform: `translate(${18 * U}px, ${20 * U}px)` })
+        const paper = el('div', { className: 'layer' }, {
+          background: `${PAPER}`,
+          clipPath: tear,
+        })
+        // red slash across the paper
+        const slash = el('div', { className: 'layer' }, {
+          background: RED,
+          clipPath: `polygon(0 ${rr(20, 40)}%, 100% ${rr(5, 25)}%, 100% ${rr(30, 45)}%, 0 ${rr(48, 62)}%)`,
+          opacity: 0.9,
+        })
+        const slashWrap = el('div', { className: 'layer' }, { clipPath: tear })
+        slashWrap.append(slash)
+        card.append(shadow, paper, slashWrap)
+
+        // ── ransom-note glyphs ─────────────────────────────────
+        const usedFonts = new Set()
+        const pickFont = () => {
+          const f = chance(0.25) ? pick(StickerFonts.LOCAL) : pick(StickerFonts.WEB)
+          if (f.css) usedFonts.add(f)
+          return f
+        }
+        // [background, text color]
+        const SCHEMES = [
+          ['#fff', INK], ['#fff', INK], [INK, '#fff'], [INK, '#fff'], [RED, INK],
+          [RED, '#fff'], [INK, RED], [PAPER, INK], ['transparent', INK], ['transparent', RED],
+        ]
+        const quad = (k) => {
+          const c = () => rr(0, k) + '%'
+          return `polygon(${c()} ${c()}, calc(100% - ${c()}) ${c()}, calc(100% - ${c()}) calc(100% - ${c()}), ${c()} calc(100% - ${c()}))`
+        }
+        const planGlyphs = (text) =>
+          Array.from(text).map((c) => {
+            if (/\s/.test(c)) return { gap: true }
+            const [bg, fg] = pick(SCHEMES)
+            return {
+              c, bg, fg,
+              font: pickFont(),
+              scale: rr(0.78, 1.3),
+              rot: rr(-14, 14),
+              dy: rr(-0.12, 0.12),
+              padX: rr(0.06, 0.22), padY: rr(0.04, 0.16),
+              mx: rr(-0.04, 0.03),
+              clip: bg === 'transparent' ? 'none' : quad(rr(4, 14)),
+              stroke: bg === 'transparent' && chance(0.5),
+              shadow: chance(0.35),
+            }
+          })
+
+        // `flat` drops the tilt: Chrome counts transformed glyphs as overflow, so
+        // fitting must measure untransformed boxes or it keeps shrinking.
+        const renderBlock = (block, glyphs, base, flat = false) => {
+          block.innerHTML = ''
+          for (const g of glyphs) {
+            if (g.gap) {
+              block.append(el('span', { className: 'gap' }, { width: base * 0.45 + 'px' }))
+              continue
+            }
+            const fs = base * g.scale
+            const span = el('span', { className: 'g', textContent: g.c }, {
+              ...StickerFonts.style(g.font),
+              fontSize: fs + 'px',
+              color: g.fg,
+              background: g.bg,
+              padding: `${g.padY * fs}px ${g.padX * fs}px`,
+              margin: `${0.03 * fs}px ${g.mx * fs}px`,
+              transform: flat ? '' : `translateY(${g.dy * fs}px) rotate(${g.rot}deg)`,
+              clipPath: g.clip,
+              webkitTextStroke: g.stroke ? `${fs * 0.03}px ${g.fg === INK ? '#fff' : INK}` : '',
+              filter: g.shadow ? `drop-shadow(${fs * 0.05}px ${fs * 0.05}px 0 ${INK})` : '',
+            })
+            block.append(span)
+          }
+        }
+
+        // ── blocks ─────────────────────────────────────────────
+        const content = el('div', {}, { position: 'relative', display: 'flex', flexDirection: 'column', flex: '1', gap: `${22 * U}px`, minHeight: 0 })
+        card.append(content)
+
+        const tag = el('div', { textContent: pick(['NOTICE', 'CALLING CARD', 'CONFIDENTIAL', 'WARNING', '★ ★ ★']) }, {
+          alignSelf: 'flex-start', background: INK, color: PAPER, fontFamily: "'JetBrains Mono', monospace",
+          fontWeight: 800, fontSize: 24 * U + 'px', padding: `${4 * U}px ${12 * U}px`, letterSpacing: '0.2em',
+          transform: `rotate(${rr(-4, 2)}deg)`,
+        })
+        content.append(tag)
+
+        const blocks = []
+        const addBlock = (text, flex, justify, startBase) => {
+          const block = el('div', { className: 'block' }, { flex, justifyContent: justify, minHeight: 0 })
+          content.append(block)
+          blocks.push({ block, glyphs: planGlyphs(text), base: startBase })
+          return block
+        }
+
+        const innerW = cw - 92 * U
+        const titleLen = Math.max(Array.from(TITLE).length, 2)
+        addBlock(TITLE, '0 0 28%', 'center', Math.min(innerW / (titleLen * 1.15), 190 * U))
+        const bar = el('div', {}, { height: 10 * U + 'px', background: INK, flex: 'none', transform: `rotate(${rr(-1.5, 1.5)}deg)` })
+        content.append(bar)
+        const bodyLen = Math.max(Array.from(BODY).length, 4)
+        const bodyArea = innerW * ch * 0.45
+        addBlock(BODY, '1 1 0', pick(['flex-start', 'center']), Math.min(Math.sqrt(bodyArea / bodyLen) * 0.8, 130 * U))
+        if (SIGN) addBlock(`—— ${SIGN}`, `0 0 ${80 * U}px`, 'flex-end', 52 * U)
+
+        root.append(card)
+
+        // ── marks around the card ──────────────────────────────
+        for (let i = 0, n = ri(3, 6); i < n; i++) {
+          root.append(el('div', { className: 'mark', textContent: pick(['★', '✦', '◆', '!', '?']) }, {
+            left: rr(0, W - 120 * U) + 'px', top: rr(0, H - 120 * U) + 'px',
+            fontSize: rr(50, 130) * U + 'px', color: pick([INK, PAPER, INK]),
+            transform: `rotate(${rr(-30, 30)}deg)`,
+            webkitTextStroke: `${3 * U}px ${INK}`,
+            fontFamily: 'WA85, sans-serif',
+          }))
+        }
+
+        // ── fit ────────────────────────────────────────────────
+        const renderAll = () => blocks.forEach((b) => renderBlock(b.block, b.glyphs, b.base))
+        const overflows = (b) => b.block.scrollHeight > b.block.clientHeight + 1 || b.block.scrollWidth > b.block.clientWidth + 1
+        const fit = () => {
+          blocks.forEach((b) => renderBlock(b.block, b.glyphs, b.base, true))
+          for (let i = 0; i < 60; i++) {
+            const over = blocks.filter(overflows)
+            if (!over.length) break
+            for (const b of over) {
+              b.base *= 0.93
+              renderBlock(b.block, b.glyphs, b.base, true)
+            }
+          }
+          renderAll()
+        }
+        renderAll()
+        StickerFonts.load([...usedFonts], renderAll).then(fit)
+      })()
+    </script>
+  </body>
+</html>
