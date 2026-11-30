@@ -7,8 +7,8 @@ export default class 黑橙网站 extends BaseSticker {
     super(ctx)
 
     ctx
-      .command('sticker.pornhub <text:text>', 'PornHub')
-      .alias('sticker.ph', 'ph', 'pornhub')
+      .command('sticker.黑橙 <text:text>', '黑橙网站 LOGO')
+      .alias('sticker.ph', 'ph')
       .action(async (_, text) => {
         if (!text) {
           text = 'Porn Hub'
