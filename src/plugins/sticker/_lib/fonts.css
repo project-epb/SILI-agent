@@ -1,0 +1,11 @@
+/* HYWenHei aliases that resolve on both fontconfig (Linux) and CoreText (macOS). */
+@font-face { font-family: WA85; src: local('HYWenHei 85W'), local('HYWenHei-85W'); }
+@font-face { font-family: WA75; src: local('HYWenHei 75W'), local('HYWenHei-75W'); }
+@font-face { font-family: WA65; src: local('HYWenHei 65W'), local('HYWenHei-65W'); }
+@font-face { font-family: WA55; src: local('HYWenHei 55S'), local('HYWenHei-55S'); }
+@font-face { font-family: WA45; src: local('HYWenHei 45W'), local('HYWenHei-45W'); }
+@font-face { font-family: WA35; src: local('HYWenHei 35W'), local('HYWenHei-35W'); }
+
+:root {
+  --emoji: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+}

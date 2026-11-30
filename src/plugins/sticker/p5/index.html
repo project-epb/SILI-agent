@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="UTF-8" />
+    <title>p5</title>
+    <!--
+      Ransom-note "calling card" on red/black concentric rings.
+      Query params: subtitle, title, body, sign, seed.
+      Every glyph is a grayscale cut-out tile with its own font, size, pattern,
+      quad shape and slight tilt. Layout is plain flow: width is fixed, height
+      follows content, so web fonts arriving late just reflow — nothing to fit.
+      Fonts: see ../_lib/web-fonts.js.
+      Tile rules (gray schemes, line/grid patterns, gaussian size and tilt,
+      quad cuts, paragraph alignment) follow Horiz21/persona5-calling-card-generator
+      (MIT). Its ink-stain image is a game asset and is not used; blots here are
+      drawn procedurally.
+    -->
+    <link rel="stylesheet" href="../_lib/fonts.css" />
+    <script src="../_lib/web-fonts.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { background: #000; }
+      #sticker {
+        position: relative;
+        overflow: hidden;
+        width: 1920px;
+        min-height: 1020px;
+        padding: 70px 90px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 18px;
+      }
+      .rings { position: absolute; inset: 0; z-index: 0; }
+      .ink { position: absolute; z-index: 1; background: #000; border-radius: 50%; }
+      .para {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        row-gap: 6px;
+      }
+      .g {
+        display: inline-block;
+        line-height: 1.15;
+        white-space: pre;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="sticker"></div>
+    <script>
+      ;(() => {
+        const params = new URLSearchParams(location.search)
+        const SUBTITLE = (params.get('subtitle') || '').trim()
+        const TITLE = (params.get('title') || '预告信').trim()
+        const BODY = (params.get('body') || '你的心 我收下了').trim()
+        const SIGN = (params.get('sign') || '').trim()
+        const SEED = params.get('seed') || String(Math.random())
+
+        // ── seeded RNG ─────────────────────────────────────────
+        let h = 1779033703 ^ SEED.length
+        for (let i = 0; i < SEED.length; i++) {
+          h = Math.imul(h ^ SEED.charCodeAt(i), 3432918353)
+          h = (h << 13) | (h >>> 19)
+        }
+        let s = h >>> 0
+        const rand = () => {
+          s = (s + 0x6d2b79f5) | 0
+          let t = Math.imul(s ^ (s >>> 15), 1 | s)
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+        }
+        const rr = (a, b) => a + rand() * (b - a)
+        const ri = (a, b) => Math.floor(rr(a, b + 1))
+        const pick = (arr) => arr[Math.floor(rand() * arr.length)]
+        const chance = (p) => rand() < p
+        const gauss = (mean, sigma) => {
+          const u = 1 - rand(), v = rand()
+          return mean + sigma * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+        }
+        // normal sample centered in [a, b], clipped to it
+        const clipGauss = (a, b) => Math.min(b, Math.max(a, gauss((a + b) / 2, (b - a) / 6)))
+        const weighted = (pairs) => {
+          let r = rand() * pairs.reduce((n, [, w]) => n + w, 0)
+          for (const [v, w] of pairs) if ((r -= w) < 0) return v
+          return pairs[0][0]
+        }
+
+        const el = (tag, props = {}, style = {}) => {
+          const e = document.createElement(tag)
+          Object.assign(e, props)
+          Object.assign(e.style, style)
+          return e
+        }
+        const gray = (v) => `rgb(${v},${v},${v})`
+
+        const root = document.getElementById('sticker')
+
+        // ── background: concentric rings + ink blots ───────────
+        const RED_W = 150, BLACK_W = 180
+        root.append(el('div', { className: 'rings' }, {
+          background: `repeating-radial-gradient(circle at 50% 50%, #f00 0 ${RED_W}px, #000 ${RED_W}px ${RED_W + BLACK_W}px)`,
+        }))
+        const blot = (x, y, size) => {
+          for (let i = 0, n = ri(4, 9); i < n; i++) {
+            const r = size * rr(0.15, 0.55)
+            root.append(el('div', { className: 'ink' }, {
+              left: x + gauss(0, size * 0.35) - r + 'px', top: y + gauss(0, size * 0.35) - r + 'px',
+              width: r * 2 + 'px', height: r * 2 * rr(0.7, 1.3) + 'px',
+              transform: `rotate(${rr(0, 180)}deg)`,
+            }))
+          }
+        }
+
+        // ── glyph tiles ────────────────────────────────────────
+        const usedFonts = new Set()
+        // Mostly plain serif/sans at varied weights, a few odd fonts for texture.
+        const SERIF = StickerFonts.WEB.find((f) => f.family === 'Source Han Serif CN VF')
+        const LOCAL_SANS = ['WA35', 'WA45', 'WA55', 'WA65', 'WA75', 'WA85']
+        const ODD = StickerFonts.WEB.filter((f) => f !== SERIF && f.tag !== 'pixel')
+        const pickFont = () => {
+          const kind = weighted([['serif', 45], ['sans', 40], ['odd', 15]])
+          if (kind === 'sans') return { family: pick(LOCAL_SANS), weight: 400 }
+          const f = kind === 'serif' ? { ...SERIF, weight: pick([300, 400, 500, 700, 900]) } : pick(ODD)
+          usedFonts.add(kind === 'serif' ? SERIF : f)
+          return f
+        }
+
+        const PATTERNS = [['flat', 15], ['horizontal', 2], ['vertical', 2], ['grid', 1]]
+        const patternCss = (type, mid, fs) => {
+          const line = Math.max(1, fs * rr(0.01, 0.02))
+          const gap = fs * rr(0.02, 0.1) + line
+          const stripes = (deg) => `repeating-linear-gradient(${deg}deg, ${mid} 0 ${line}px, transparent ${line}px ${gap}px)`
+          if (type === 'horizontal') return stripes(0)
+          if (type === 'vertical') return stripes(90)
+          if (type === 'grid') return `${stripes(0)}, ${stripes(90)}`
+          return 'none'
+        }
+
+        // style: base font size, vertical padding range, float, horizontal shift
+        const tile = (c, st) => {
+          if (/\s/.test(c)) return el('span', {}, { display: 'inline-block', width: st.size * 0.5 + 'px' })
+          if (/[a-z]/i.test(c) && chance(0.25)) c = c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()
+
+          const fs = st.size * clipGauss(0.8, 1.2)
+          // light tile = dark text on light paper, dark tile = the inverse
+          const light = chance(0.5)
+          const fg = light ? ri(0x00, 0x1f) : ri(0xe0, 0xff)
+          const mid = light ? ri(0x80, 0xcf) : ri(0x30, 0x7f)
+          const bg = light ? ri(0xa0, 0xff) : ri(0x00, 0x5f)
+          const padX = fs * 0.2, padY = fs * rr(st.vpad[0], st.vpad[1])
+          // corners pulled in by up to the padding, like a hasty scissor cut
+          const ix = () => clipGauss(0, padX) * 0.9, iy = () => clipGauss(0, padY) * 0.9
+          const clip = `polygon(${ix()}px ${iy()}px, calc(100% - ${ix()}px) ${iy()}px, calc(100% - ${ix()}px) calc(100% - ${iy()}px), ${ix()}px calc(100% - ${iy()}px))`
+          const font = pickFont()
+
+          return el('span', { className: 'g', textContent: c }, {
+            ...StickerFonts.style(font),
+            fontSize: fs + 'px',
+            color: gray(fg),
+            backgroundColor: gray(bg),
+            backgroundImage: patternCss(weighted(PATTERNS), gray(mid), fs),
+            padding: `${padY}px ${padX}px`,
+            clipPath: clip,
+            marginLeft: rr(st.shift[0], st.shift[1]) - padX * 0.5 + 'px',
+            transform: `translateY(${rr(-st.float, st.float)}px) rotate(${gauss(0, 1.5)}deg)`,
+          })
+        }
+
+        const STYLES = {
+          subtitle: { size: 96, vpad: [0.2, 0.4], float: 10, shift: [-4, 14], align: 'flex-start' },
+          title: { size: 150, vpad: [0.2, 0.5], float: 14, shift: [2, 18], align: 'flex-end' },
+          body: { size: 88, vpad: [0.15, 0.25], float: 4, shift: [-4, 8], align: 'center' },
+          sign: { size: 58, vpad: [0.15, 0.25], float: 6, shift: [2, 8], align: 'flex-end' },
+        }
+        // Subtitle and title stay on one line; long bodies get a smaller size so
+        // the card stays card-shaped. 1.5em ≈ a glyph tile with padding and shift.
+        const CONTENT_W = 1920 - 180
+        const oneLine = (st, text) => {
+          st.size = Math.min(st.size, CONTENT_W / (Math.max(Array.from(text).length, 1) * 1.5))
+        }
+        oneLine(STYLES.subtitle, SUBTITLE)
+        oneLine(STYLES.title, TITLE)
+        const bodyLen = Array.from(BODY).length
+        STYLES.body.size = bodyLen > 40 ? Math.max(60, 88 * Math.sqrt(40 / bodyLen)) : 88
+
+        const paragraph = (text, st) => {
+          const lines = text.split(/\r?\n/)
+          lines.forEach((line, i) => {
+            const p = el('div', { className: 'para' }, { justifyContent: st.align, marginTop: i ? '-4px' : '' })
+            // Words and closing punctuation stay with what precedes them, so a
+            // line never starts with a comma or breaks inside a word.
+            const PUNCT = '，。、！？：；,.!?:;）」』》”’…—'
+            const units = line.match(new RegExp(`[A-Za-z0-9'’-]+[${PUNCT}]*|\\s|[^\\s][${PUNCT}]*`, 'gu')) || []
+            for (const u of units) {
+              const glyphs = Array.from(u)
+              if (glyphs.length === 1) {
+                p.append(tile(u, st))
+                continue
+              }
+              const unit = el('span', {}, { display: 'inline-flex', alignItems: 'center' })
+              for (const c of glyphs) unit.append(tile(c, st))
+              p.append(unit)
+            }
+            root.append(p)
+          })
+        }
+
+        if (SUBTITLE) paragraph(SUBTITLE, STYLES.subtitle)
+        paragraph(TITLE, STYLES.title)
+        paragraph(BODY, STYLES.body)
+        if (SIGN) paragraph(`${SIGN} 留`, STYLES.sign)
+
+        // blots go in after layout so they land near the real edges
+        requestAnimationFrame(() => {
+          const W = root.offsetWidth, H = root.offsetHeight
+          for (let i = 0, n = ri(2, 4); i < n; i++) {
+            const edge = ri(0, 3)
+            const x = edge === 1 ? W - rr(0, 40) : edge === 3 ? rr(0, 40) : rr(0, W)
+            const y = edge === 0 ? rr(0, 40) : edge === 2 ? H - rr(0, 40) : rr(0, H)
+            blot(x, y, rr(20, 45))
+          }
+        })
+
+        StickerFonts.load([...usedFonts])
+      })()
+    </script>
+  </body>
+</html>
