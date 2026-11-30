@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="UTF-8" />
+    <title>wordart</title>
+    <!--
+      Randomized "ugly WordArt" poster. Query params: text, seed.
+      Local fonts (sili-core image): HYWenHei 35W–85W, Segoe UI Emoji, JetBrains Mono.
+      Extra fonts are sliced CSS packages from 中文网字计划 (@chinese-fonts/* on npm),
+      loaded from npmmirror. Do not switch to cn-font.claude-code-best.win: it 403s
+      requests without an http(s) Referer, and this page is opened from file://.
+      Only the fonts a render picks are loaded; if loading fails, text falls back to
+      HYWenHei.
+    -->
+    <style>
+      @font-face { font-family: WA85; src: local('HYWenHei 85W'), local('HYWenHei-85W'); }
+      @font-face { font-family: WA75; src: local('HYWenHei 75W'), local('HYWenHei-75W'); }
+      @font-face { font-family: WA55; src: local('HYWenHei 55S'), local('HYWenHei-55S'); }
+      @font-face { font-family: WA65; src: local('HYWenHei 65W'), local('HYWenHei-65W'); }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { background: #000; }
+      body {
+        font-family: WA85, sans-serif;
+        --emoji: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+      }
+      #sticker { position: relative; overflow: hidden; }
+      .layer { position: absolute; inset: 0; }
+
+      /* ── WordArt text ───────────────────────────────────────── */
+      #stage {
+        position: absolute;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-content: center;
+        align-items: center;
+        z-index: 20;
+      }
+      .chunk {
+        display: inline-block;
+        white-space: nowrap;
+        line-height: 1.05;
+        font-family: WA85, sans-serif;
+        padding: 0.06em 0.08em;
+      }
+      .fill-clip {
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+
+      /* ── Win98 chrome ───────────────────────────────────────── */
+      .win {
+        position: absolute;
+        background: #c0c0c0;
+        border: 3px outset #fff;
+        box-shadow: 6px 6px 0 #000;
+        font-family: WA55, sans-serif;
+        color: #000;
+      }
+      .win .title {
+        height: 1.9em;
+        background: linear-gradient(90deg, #000080, #1084d0);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 0.4em;
+        font-family: WA75, sans-serif;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .win .btns { display: flex; gap: 3px; flex: none; }
+      .win .btns span {
+        width: 1.3em; height: 1.15em;
+        background: #c0c0c0;
+        border: 2px outset #fff;
+        color: #000;
+        font: bold 0.8em/0.95 'JetBrains Mono', monospace;
+        text-align: center;
+      }
+      .win .menu { padding: 0.25em 0.6em; white-space: nowrap; overflow: hidden; }
+      .win .menu span { margin-right: 1.4em; }
+      .win .canvas { position: absolute; border: 3px inset #fff; overflow: hidden; }
+      .win .palette { position: absolute; display: flex; gap: 2px; }
+      .win .palette i { width: 1.4em; height: 1.4em; border: 2px inset #fff; display: block; }
+      .btn98 {
+        display: inline-block;
+        border: 2px outset #fff;
+        background: #c0c0c0;
+        padding: 0.15em 2em;
+        margin-top: 0.6em;
+      }
+
+      .deco { position: absolute; z-index: 30; }
+      .emoji { font-family: var(--emoji); line-height: 1; }
+      .burst {
+        display: flex; align-items: center; justify-content: center;
+        clip-path: polygon(50% 0, 58% 30%, 85% 8%, 70% 38%, 100% 35%, 74% 55%, 98% 78%, 66% 70%, 64% 100%, 50% 75%, 34% 100%, 32% 70%, 0 80%, 26% 55%, 0 33%, 30% 38%, 14% 8%, 42% 30%);
+      }
+      .sparkle {
+        position: absolute; background: #fff; z-index: 40;
+        clip-path: polygon(50% 0, 56% 44%, 100% 50%, 56% 56%, 50% 100%, 44% 56%, 0 50%, 44% 44%);
+        filter: drop-shadow(0 0 8px #fff);
+      }
+      .star { position: absolute; z-index: 40; line-height: 1; text-shadow: 2px 2px 0 #000; font-family: WA85, sans-serif; }
+      .watermark {
+        position: absolute; white-space: nowrap; opacity: 0.18; color: #fff;
+        font-family: WA65, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="sticker"></div>
+    <script>
+      ;(() => {
+        const params = new URLSearchParams(location.search)
+        const TEXT = (params.get('text') || '我已经完全学会了设计').trim()
+        const SEED = params.get('seed') || String(Math.random())
+
+        // ── seeded RNG ─────────────────────────────────────────
+        let h = 1779033703 ^ SEED.length
+        for (let i = 0; i < SEED.length; i++) {
+          h = Math.imul(h ^ SEED.charCodeAt(i), 3432918353)
+          h = (h << 13) | (h >>> 19)
+        }
+        const mulberry32 = (s) => () => {
+          s = (s + 0x6d2b79f5) | 0
+          let t = Math.imul(s ^ (s >>> 15), 1 | s)
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+        }
+        // `rng` is swapped per chunk while rendering text: the headline is
+        // re-rendered a timing-dependent number of times, and that must not
+        // shift the main stream or the same seed would give different posters.
+        let rng = mulberry32(h >>> 0)
+        const rand = () => rng()
+        const rr = (a, b) => a + rand() * (b - a)
+        const ri = (a, b) => Math.floor(rr(a, b + 1))
+        const pick = (arr) => arr[Math.floor(rand() * arr.length)]
+        const chance = (p) => rand() < p
+        const shuffle = (arr) => {
+          const a = arr.slice()
+          for (let i = a.length - 1; i > 0; i--) {
+            const j = Math.floor(rand() * (i + 1))
+            ;[a[i], a[j]] = [a[j], a[i]]
+          }
+          return a
+        }
+
+        const el = (tag, props = {}, style = {}) => {
+          const e = document.createElement(tag)
+          Object.assign(e, props)
+          Object.assign(e.style, style)
+          return e
+        }
+
+        // ── palettes ───────────────────────────────────────────
+        const LOUD = ['#ff1f8f', '#ffd400', '#00c8ff', '#7a00ff', '#00ff66', '#ff00cc', '#ff6a00', '#0033ff', '#ff0000', '#00ffee', '#ccff00', '#ff3d6e']
+        const RAINBOW = ['#ff0040', '#ff9900', '#ffee00', '#33ff00', '#00e5ff', '#3d5cff', '#c400ff']
+        const DARK = ['#2a0055', '#000080', '#4a0030', '#003322', '#000', '#3b1d00', '#500050']
+
+        // ── canvas ─────────────────────────────────────────────
+        const [W, H] = pick([[1600, 900], [1600, 900], [1200, 1200], [1080, 1350]])
+        const root = document.getElementById('sticker')
+        Object.assign(root.style, { width: W + 'px', height: H + 'px' })
+        const U = Math.min(W, H) / 900 // size unit
+
+        // ── background ─────────────────────────────────────────
+        const bg = el('div', { className: 'layer' })
+        const cols = shuffle(LOUD).slice(0, ri(3, 5))
+        const cx = ri(35, 65), cy = ri(40, 65)
+        const backgrounds = [
+          () => {
+            const step = ri(6, 12)
+            const stops = cols.map((c, i) => `${c} ${i * step}deg ${(i + 1) * step}deg`).join(',')
+            return `radial-gradient(circle at ${cx}% ${cy}%, rgba(255,255,255,.5), transparent 55%), repeating-conic-gradient(from ${ri(0, 90)}deg at ${cx}% ${cy}%, ${stops})`
+          },
+          () => {
+            const sz = ri(40, 120)
+            return `conic-gradient(${cols[0]} 25%, ${cols[1]} 0 50%, ${cols[0]} 0 75%, ${cols[1]} 0) 0 0/${sz}px ${sz}px`
+          },
+          () => {
+            const dots = Array.from({ length: 90 }, () => {
+              const r = rr(1, 3.5)
+              return `radial-gradient(circle at ${rr(0, 100)}% ${rr(0, 100)}%, #fff ${r}px, transparent ${r + 2}px)`
+            }).join(',')
+            return `${dots}, linear-gradient(${ri(0, 360)}deg, ${RAINBOW.join(',')})`
+          },
+          () => `linear-gradient(${cols[0]}, ${cols[1]} 55%, ${cols[2]} 55.2%, ${pick(DARK)}),
+                 repeating-linear-gradient(90deg, transparent 0 60px, ${cols[0]} 60px 63px)`,
+          () => `repeating-radial-gradient(circle at ${cx}% ${cy}%, ${cols.map((c, i) => `${c} ${i * 30}px ${(i + 1) * 30}px`).join(',')})`,
+          () => `repeating-linear-gradient(${ri(20, 70)}deg, ${cols.map((c, i) => `${c} ${i * 50}px ${(i + 1) * 50}px`).join(',')})`,
+        ]
+        bg.style.background = pick(backgrounds)()
+        root.append(bg)
+
+        // vaporwave floor sometimes
+        if (chance(0.25)) {
+          const floor = el('div', {}, {
+            position: 'absolute', left: '-50%', right: '-50%', bottom: '-10%', height: '45%',
+            background: `repeating-linear-gradient(90deg, transparent 0 78px, ${pick(LOUD)} 78px 82px), repeating-linear-gradient(0deg, transparent 0 58px, ${pick(LOUD)} 58px 62px), ${pick(DARK)}`,
+            transform: 'perspective(400px) rotateX(60deg)', transformOrigin: 'bottom',
+          })
+          root.append(floor)
+        }
+
+        // watermark tile
+        if (chance(0.6)) {
+          const wm = pick(['易如反掌', '设计大王', '大气上档次', '五彩斑斓的黑', TEXT.slice(0, 6), '高端大气'])
+          const rot = ri(-30, -10)
+          for (let y = -1; y < H / (90 * U) + 1; y++) {
+            for (let x = -1; x < W / (260 * U) + 1; x++) {
+              if (!chance(0.5)) continue
+              root.append(el('div', { className: 'watermark', textContent: wm }, {
+                left: x * 260 * U + (y % 2) * 120 + 'px', top: y * 90 * U + 'px',
+                fontSize: 30 * U + 'px', transform: `rotate(${rot}deg)`,
+              }))
+            }
+          }
+        }
+
+        // checker corners
+        if (chance(0.5)) {
+          const [a, b] = shuffle(LOUD)
+          const sz = ri(30, 50)
+          const corners = shuffle([{ left: 0, top: 0 }, { right: 0, top: 0 }, { left: 0, bottom: 0 }, { right: 0, bottom: 0 }]).slice(0, ri(1, 2))
+          for (const c of corners) {
+            const st = { position: 'absolute', width: ri(160, 300) * U + 'px', height: ri(120, 220) * U + 'px', background: `conic-gradient(${a} 25%, ${b} 0 50%, ${a} 0 75%, ${b} 0) 0 0/${sz}px ${sz}px` }
+            for (const k in c) st[k] = c[k] + 'px'
+            root.append(el('div', {}, st))
+          }
+        }
+
+        // ── Win98 frame ────────────────────────────────────────
+        const fx = W * rr(0.07, 0.11), fy = H * rr(0.05, 0.09)
+        let stageBox = { x: W * 0.08, y: H * 0.1, w: W * 0.84, h: H * 0.72 }
+        if (chance(0.65)) {
+          const fw = W - fx * 2, fh = H - fy * 2.2
+          const app = pick([
+            ['.bmp - 画图', ['文件(F)', '编辑(E)', '查看(V)', '图像(I)', '颜色(C)', '帮助(H)']],
+            ['.html - 记事本', ['文件(F)', '编辑(E)', '格式(O)', '查看(V)', '帮助(H)']],
+            ['.doc - Microsoft Word', ['文件(F)', '编辑(E)', '视图(V)', '插入(I)', '格式(O)', '工具(T)']],
+            ['.ppt - PowerPoint', ['文件(F)', '编辑(E)', '视图(V)', '插入(I)', '幻灯片放映(D)']],
+            ['_终版_最终版_v12.psd', ['文件(F)', '编辑(E)', '图像(I)', '图层(L)', '滤镜(T)']],
+          ])
+          const win = el('div', { className: 'win' }, { left: fx + 'px', top: fy + 'px', width: fw + 'px', height: fh + 'px', fontSize: 20 * U + 'px' })
+          win.innerHTML = `<div class="title"><span></span><span class="btns"><span>_</span><span>□</span><span>×</span></span></div><div class="menu"></div>`
+          win.querySelector('.title span').textContent = TEXT.slice(0, 16) + app[0]
+          win.querySelector('.menu').innerHTML = app[1].map((m) => `<span>${m}</span>`).join('')
+          const top = 4.2 * 20 * U
+          const pal = app[0].includes('画图')
+          const canvas = el('div', { className: 'canvas' }, {
+            left: (pal ? 3 : 0.5) * 20 * U + 'px', right: 0.5 * 20 * U + 'px', top: top + 'px', bottom: (pal ? 2.6 : 0.5) * 20 * U + 'px',
+          })
+          const ccols = shuffle(LOUD)
+          canvas.style.background = pick([
+            `radial-gradient(circle at 50% 55%, ${ccols[0]} 0%, ${ccols[1]} 35%, ${ccols[2]} 70%, ${pick(DARK)} 100%)`,
+            `linear-gradient(${ri(0, 360)}deg, ${ccols.slice(0, 4).join(',')})`,
+            `repeating-conic-gradient(from 5deg at 50% 60%, ${ccols[0]} 0 8deg, ${ccols[1]} 8deg 16deg)`,
+          ])
+          win.append(canvas)
+          if (pal) {
+            const p = el('div', { className: 'palette' }, { left: 3 * 20 * U + 'px', bottom: 0.4 * 20 * U + 'px' })
+            p.innerHTML = ['#000', '#808080', '#f00', '#ff0', '#0f0', '#0ff', '#00f', '#f0f', '#fff', '#800000', '#808000', '#008080'].map((c) => `<i style="background:${c}"></i>`).join('')
+            win.append(p)
+          }
+          root.append(win)
+          stageBox = { x: fx + W * 0.05, y: fy + top + H * 0.02, w: fw - W * 0.1, h: fh - top - H * 0.12 }
+        }
+
+        // ── text chunks ────────────────────────────────────────
+        const chunks = (() => {
+          if (/\s/.test(TEXT)) return TEXT.split(/\s+/).filter(Boolean)
+          const chars = Array.from(TEXT)
+          const out = []
+          for (let i = 0; i < chars.length; ) {
+            const n = Math.min(chars.length - i, chars.length <= 4 ? 1 : ri(1, 3))
+            out.push(chars.slice(i, i + n).join(''))
+            i += n
+          }
+          return out
+        })()
+
+        const extrude = (color, depth, dx = 1, dy = 1) =>
+          Array.from({ length: depth }, (_, i) => `${(i + 1) * dx}px ${(i + 1) * dy}px 0 ${color}`).join(',')
+        const dropChain = (color, n, step) => Array.from({ length: n }, () => `drop-shadow(${step}px ${step}px 0 ${color})`).join(' ')
+
+        // each returns a style object for a chunk; `fs` is its font-size in px
+        const STYLES = [
+          // rainbow fill, white stroke, dark extrusion
+          (fs) => ({ cls: 'fill-clip', backgroundImage: `linear-gradient(${ri(60, 120)}deg, ${RAINBOW.join(',')})`, webkitTextStroke: `${fs * 0.025}px #fff`, filter: `${dropChain(pick(DARK), 5, Math.ceil(fs * 0.012))} drop-shadow(0 0 ${fs * 0.08}px #fff)` }),
+          // gold
+          (fs) => ({ cls: 'fill-clip', backgroundImage: 'linear-gradient(180deg,#fff7c2 0%,#ffd23f 30%,#b87400 50%,#ffe680 65%,#8a5200 100%)', webkitTextStroke: `${fs * 0.025}px #3b1d00`, filter: `${dropChain('#6b3a00', 5, Math.ceil(fs * 0.014))} drop-shadow(0 0 ${fs * 0.12}px #ffde59)` }),
+          // chrome
+          (fs) => ({ cls: 'fill-clip', backgroundImage: 'linear-gradient(180deg,#fff 0%,#9ad 45%,#234 50%,#cde 75%,#fff 100%)', webkitTextStroke: `${fs * 0.02}px #001`, filter: `drop-shadow(${fs * 0.03}px ${fs * 0.03}px 0 ${pick(LOUD)}) drop-shadow(${fs * 0.03}px ${fs * 0.03}px 0 ${pick(LOUD)})` }),
+          // neon white with colored extrusion
+          (fs) => { const c = pick(LOUD); return { color: '#fff', webkitTextStroke: `${fs * 0.012}px ${c}`, textShadow: `0 0 ${fs * 0.04}px #fff, 0 0 ${fs * 0.1}px ${c}, 0 0 ${fs * 0.18}px ${c}, ${extrude(pick(DARK), Math.ceil(fs * 0.06), 1, 1)}` } },
+          // fire
+          (fs) => ({ cls: 'fill-clip', backgroundImage: 'linear-gradient(0deg,#ff0000,#ff8800 50%,#ffff00)', webkitTextStroke: `${fs * 0.02}px #300`, filter: `drop-shadow(${fs * 0.025}px ${-fs * 0.02}px 0 #ffff00) drop-shadow(${-fs * 0.02}px ${fs * 0.02}px 0 #0a00a0)` }),
+          // solid loud color + thick outline + long extrusion (classic WordArt)
+          (fs) => { const [a, b] = shuffle(LOUD); return { color: a, webkitTextStroke: `${fs * 0.02}px ${pick(['#fff', '#000', b])}`, textShadow: extrude(b, Math.ceil(fs * 0.08), pick([1, -1]), 1) } },
+          // RGB glitch
+          (fs) => ({ color: pick(['#fff', '#ffee00', '#000']), textShadow: `${fs * 0.03}px 0 0 #ff0040, ${-fs * 0.03}px 0 0 #00e5ff, 0 ${fs * 0.03}px 0 #33ff00` }),
+          // ice / candy two-tone gradient
+          (fs) => { const [a, b] = shuffle(LOUD); return { cls: 'fill-clip', backgroundImage: `linear-gradient(180deg, ${a} 0 50%, ${b} 50% 100%)`, webkitTextStroke: `${fs * 0.03}px #fff`, filter: `${dropChain('#000', 3, Math.ceil(fs * 0.01))}` } },
+          // outline only
+          (fs) => ({ color: 'transparent', webkitTextStroke: `${fs * 0.03}px ${pick(LOUD)}`, textShadow: `${fs * 0.04}px ${fs * 0.04}px 0 ${pick(LOUD)}` }),
+          // thin weight + gaudy shadow (like plain-font memes)
+          (fs) => ({ color: pick(LOUD), webkitTextStroke: `${fs * 0.015}px ${pick(['#fff', '#00f', '#000'])}`, textShadow: `${fs * 0.04}px ${fs * 0.04}px 0 ${pick(DARK)}` }),
+        ]
+
+        const stage = el('div', { id: 'stage' }, {
+          left: stageBox.x + 'px', top: stageBox.y + 'px', width: stageBox.w + 'px', height: stageBox.h + 'px',
+        })
+        root.append(stage)
+
+        // ── fonts ──────────────────────────────────────────────
+        const NPM = 'https://registry.npmmirror.com/@chinese-fonts'
+        // [package@version, dist dir, family, weight]
+        const WEB_FONTS = [
+          ['syst@3.0.0', 'SourceHanSerifCN', 'Source Han Serif CN VF', 900],
+          ['fhst@3.0.0', '飞花宋体', 'FlyFlowerSong', 400],
+          ['zjmc@3.0.0', '装甲明朝体', 'SoukouMincho', 400],
+          ['lxgwwenkai@3.0.0', 'LXGWWenKai-Medium', 'LXGW WenKai Medium', 500],
+          ['ysyrxk@3.0.0', 'slideyouran-Regular2_0', 'slideyouran', 400],
+          ['hlxsjt@3.0.0', '鸿雷行书简体', 'hongleixingshu', 400],
+          ['dyh@3.0.0', 'SmileySans-Oblique', 'Smiley Sans Oblique', 400],
+          ['zkxw@3.0.0', '站酷小薇LOGO体_猫啃网', 'xiaowei', 400],
+          ['ysbth@3.0.0', '优设标题黑', 'YouSheBiaoTiHei', 400],
+          ['dyzgt@3.0.0', '斗鱼追光体', 'DOUYU Font', 400],
+          ['cezkzdbs@3.0.0', '仓耳周珂正大榜书', 'TsangerZhoukeZhengdabangshu', 400],
+          ['hyqzp@3.0.0', '黄引齐招牌体', 'huangyinqi zhaopai', 400],
+          ['pfmmd@3.0.0', '平方萌萌哒', 'PING FANG MENG MNEG DA', 400],
+          ['zhbtt@3.0.0', '字魂扁桃体', 'zihunbiantaoti', 400],
+          ['cqscbbt@2.0.0', 'YunFengZiKuZhongQingShanChengBangBangTi-2', 'YunFengchongqingbangbangti', 400],
+          ['bxzlzt@3.0.0', '标小智龙珠体', 'LogoSC LongZhuTi', 400],
+          ['mkzyt@3.0.0', '猫啃珠圆体', 'MaokenZhuyuanTi', 400],
+          ['kksjt@3.0.0', 'kuaikanshijieti20231213', '快看世界体', 400],
+          ['maple-mono-cn@2.0.0', 'MapleMono-CN-ExtraBold', 'Maple Mono CN ExtraBold', 800],
+          ['mzxst@3.0.0', 'MZPXflat', 'MuzaiPixel', 400],
+          ['qxs@3.0.0', 'quan', 'QuanPixel 8px', 400],
+        ].map(([pkg, dir, family, weight]) => {
+          const at = pkg.lastIndexOf('@')
+          return { family, weight, css: `${NPM}/${pkg.slice(0, at)}/${pkg.slice(at + 1)}/files/dist/${encodeURIComponent(dir)}/result.css` }
+        })
+        const LOCAL_FONTS = [
+          { family: 'WA85', weight: 400 }, { family: 'WA75', weight: 400 },
+          { family: 'WA55', weight: 400 }, { family: 'JetBrains Mono', weight: 800 },
+        ]
+        const usedFonts = new Set()
+        const pickFont = () => {
+          const f = chance(0.3) ? pick(LOCAL_FONTS) : pick(WEB_FONTS)
+          if (f.css) usedFonts.add(f)
+          return f
+        }
+        const fontStyle = (f) => ({ fontFamily: `'${f.family}', WA85, var(--emoji)`, fontWeight: f.weight })
+
+        const totalChars = Array.from(TEXT).length
+        const hero = chunks.length > 1 ? chunks.length - 1 - (chance(0.3) ? 1 : 0) : 0
+        const plan = chunks.map((t, i) => ({
+          t,
+          scale: i === hero ? rr(1.4, 1.8) : rr(0.7, 1.25),
+          style: i === hero ? pick([STYLES[1], STYLES[0], STYLES[5]]) : pick(STYLES),
+          rot: rr(-10, 10),
+          skew: chance(0.4) ? rr(-14, 14) : 0,
+          dy: rr(-0.15, 0.15),
+          mx: rr(-0.12, 0.05),
+          styleSeed: Math.floor(rand() * 4294967296),
+          font: pickFont(),
+          // ransom-note mode: every character in its own font
+          perChar: Array.from(t).length > 1 && chance(0.2) ? Array.from(t).map((c) => [c, pickFont()]) : null,
+        }))
+
+        const render = (base) => {
+          stage.innerHTML = ''
+          for (const p of plan) {
+            const fs = base * p.scale
+            const main = rng
+            rng = mulberry32(p.styleSeed)
+            const st = p.style(fs)
+            rng = main
+            const span = el('span', { className: 'chunk ' + (st.cls || '') })
+            if (p.perChar) {
+              for (const [c, f] of p.perChar) span.append(el('span', { textContent: c }, fontStyle(f)))
+            } else {
+              span.textContent = p.t
+            }
+            delete st.cls
+            Object.assign(span.style, fontStyle(p.font), st, {
+              fontSize: fs + 'px',
+              transform: `translateY(${p.dy * fs}px) rotate(${p.rot}deg) skewX(${p.skew}deg)`,
+              margin: `0 ${p.mx * fs}px`,
+            })
+            stage.append(span)
+          }
+        }
+        let base = Math.sqrt((stageBox.w * stageBox.h * 0.5) / Math.max(totalChars, 2))
+        base = Math.min(base, stageBox.h * 0.42)
+
+        // ── decorations in edge slots ──────────────────────────
+        const SLOGANS = ['易如反掌!!', '大师级', '全网首发', '震惊!!', '绝绝子', 'NEW!', '爆款', '五彩斑斓', '高端大气', '甲方满意', '免费!!', '史诗级']
+        const TAGS = ['高端人士起舞中', '设计师已离线', '甲方很满意', '五彩斑斓的黑', 'SILI 出品', '大气 上档次', '低调 奢华 有内涵', '再改最后一版']
+        const ERRORS = ['审美溢出 0x0000DESIGN', '字体数量超出上限', '配色已崩溃', '设计师.exe 已停止响应', '留白不足，已自动填满', '甲方.dll 加载失败']
+        const ADS = [['恭喜您!', '点击观看 设计大王', '立即观看'], ['系统提示', '您是第 9999 位访客', '领取大奖'], ['温馨提示', '您的审美已升级', '确定升级'], ['恭喜发财', '您已获得 屠龙宝刀', '点击就送']]
+        const EMOJI = ['🐷', '👍', '🕺', '🚗', '🌞', '🐧', '🤡', '💯', '🔥', '😎', '🌈', '🍄', '🦆', '🐸', '🎉', '💎', '🤑', '🌹', '🐶', '🦄', '😂', '👑', '🍉', '🚀', '🤙', '😺']
+        const BANNERS = ['★ 设计简直易如反掌 ★', '★ 我已经完全学会了设计 ★', '☆ 大气 上档次 有内涵 ☆', '★ 欢迎光临 本站 ★', '★ 甲方爸爸您看这样行吗 ★']
+
+        const banner = chance(0.55)
+        if (banner) {
+          const b = el('div', { className: 'deco', textContent: pick(BANNERS) }, {
+            left: '50%', bottom: H * 0.025 + 'px',
+            transform: `translateX(-50%) rotate(${rr(-2, 2)}deg)`,
+            background: pick(['#1020ff', '#e60026', '#000', '#7a00ff']),
+            border: `${4 * U}px solid ${pick(LOUD)}`, boxShadow: `${8 * U}px ${8 * U}px 0 #000`,
+            color: pick(['#fff', '#ffee00']), fontSize: 40 * U + 'px', padding: `${8 * U}px ${40 * U}px`,
+            whiteSpace: 'nowrap', webkitTextStroke: `${1.5 * U}px #000`, textShadow: `${3 * U}px ${3 * U}px 0 #000`,
+            ...fontStyle(pickFont()),
+          })
+          root.append(b)
+        }
+
+        const slots = shuffle([
+          { left: 0.01, top: 0.01 }, { right: 0.01, top: 0.01 },
+          { left: 0.0, top: 0.4 }, { right: 0.0, top: 0.38 },
+          { left: 0.01, bottom: 0.02 }, { right: 0.01, bottom: 0.02 },
+          { left: 0.3, top: 0.0 },
+          ...(banner ? [] : [{ left: 0.35, bottom: 0.02 }]),
+        ])
+
+        const place = (node, slot, rot = 0) => {
+          for (const k in slot) node.style[k] = slot[k] * (k === 'left' || k === 'right' ? W : H) + 'px'
+          node.style.transform = `rotate(${rot}deg)`
+          root.append(node)
+        }
+
+        const DECOS = {
+          emoji: () => el('div', { className: 'deco emoji', textContent: pick(EMOJI) }, { fontSize: rr(110, 190) * U + 'px', filter: `drop-shadow(${6 * U}px ${6 * U}px 0 rgba(0,0,0,.6))` }),
+          burst: () => {
+            const wrap = el('div', { className: 'deco' }, { filter: `drop-shadow(${5 * U}px ${5 * U}px 0 ${pick(['#e00000', '#000', '#0033ff'])})` })
+            const sz = rr(190, 260) * U
+            const [bgc, fg] = pick([['#ffee00', '#e00000'], ['#ff0000', '#ffee00'], ['#00ffee', '#ff00cc'], ['#fff', '#0033ff']])
+            const b = el('div', { className: 'burst' }, { width: sz + 'px', height: sz + 'px', background: bgc })
+            const t = pick(SLOGANS)
+            const label = el('div', { textContent: t }, {
+              color: fg, fontSize: Math.min(sz * 0.26, (sz * 0.52) / Math.ceil(Array.from(t).length / 2)) + 'px', lineHeight: 1.05,
+              textAlign: 'center', width: '62%', webkitTextStroke: `${1.5 * U}px #fff`, transform: `rotate(${ri(-15, 15)}deg)`,
+              ...fontStyle(pickFont()),
+            })
+            b.append(label)
+            wrap.append(b)
+            return wrap
+          },
+          ad: () => {
+            const [title, line, btn] = pick(ADS)
+            const w = el('div', { className: 'win deco' }, { width: 360 * U + 'px', fontSize: 17 * U + 'px' })
+            w.innerHTML = `<div class="title"><span></span><span class="btns"><span>×</span></span></div>
+              <div style="background:#fffbe8;padding:${14 * U}px;text-align:center">
+                <div class="l" style="color:#e00;font-size:${27 * U}px;font-family:WA85,sans-serif"></div>
+                <div class="b" style="margin:${12 * U}px auto ${4 * U}px;width:${210 * U}px;height:${48 * U}px;border-radius:${24 * U}px;background:linear-gradient(#ffcf6b,#ff6a00 55%,#d63a00);border:3px solid #b00;color:#fff;font:${25 * U}px/${42 * U}px WA85,sans-serif;text-shadow:2px 2px 0 #900"></div>
+              </div>`
+            w.querySelector('.title span').textContent = title
+            w.querySelector('.l').textContent = line
+            w.querySelector('.b').textContent = btn
+            return w
+          },
+          error: () => {
+            const w = el('div', { className: 'win deco' }, { width: 420 * U + 'px', fontSize: 19 * U + 'px' })
+            w.innerHTML = `<div class="title"><span></span><span class="btns"><span>×</span></span></div>
+              <div style="display:flex;align-items:center;gap:${16 * U}px;padding:${20 * U}px">
+                <div style="flex:none;width:${44 * U}px;height:${44 * U}px;border-radius:50%;background:#e81123;color:#fff;font:bold ${28 * U}px/${44 * U}px sans-serif;text-align:center">✕</div>
+                <div class="m"></div>
+              </div>
+              <div style="text-align:center;padding-bottom:${12 * U}px"><span class="btn98">确定</span></div>`
+            w.querySelector('.title span').textContent = pick(['设计.exe', 'style.css', '审美.dll', 'Photoshop'])
+            w.querySelector('.m').textContent = pick(ERRORS)
+            return w
+          },
+          tag: () => el('div', { className: 'deco', textContent: pick(TAGS) }, {
+            background: pick(['#e60026', '#000', '#0033ff', '#ff00cc']), border: `${4 * U}px solid ${pick(['#fff', '#ffee00'])}`,
+            color: pick(['#fff', '#ffee00']), fontSize: rr(26, 36) * U + 'px', padding: `${6 * U}px ${14 * U}px`,
+            boxShadow: `${5 * U}px ${5 * U}px 0 #000`, whiteSpace: 'nowrap',
+            ...fontStyle(pickFont()),
+          }),
+          counter: () => {
+            const d = el('div', { className: 'deco' }, { background: '#000', border: `${3 * U}px ridge #aaa`, padding: `${6 * U}px ${10 * U}px`, color: '#fff', fontSize: 20 * U + 'px', whiteSpace: 'nowrap' })
+            d.innerHTML = `您是第 <span style="font-family:'JetBrains Mono',monospace;color:#0f0;background:#030;padding:0 .3em;letter-spacing:.15em">${String(ri(1, 999999)).padStart(6, '0')}</span> 位访客`
+            return d
+          },
+          tape: () => el('div', { className: 'deco', textContent: '🚧 施工中 🚧 施工中 🚧' }, {
+            background: 'repeating-linear-gradient(45deg,#ffd400 0 22px,#111 22px 44px)', padding: `${8 * U}px ${20 * U}px`,
+            color: '#fff', fontSize: 28 * U + 'px', webkitTextStroke: `${1 * U}px #000`, textShadow: '2px 2px 0 #000', whiteSpace: 'nowrap',
+            fontFamily: "WA85, var(--emoji)",
+          }),
+        }
+        const decoPool = ['emoji', 'emoji', 'emoji', 'burst', 'burst', 'ad', 'error', 'tag', 'tag', 'counter', ...(banner ? [] : ['tape'])]
+        const nDeco = ri(4, Math.min(7, slots.length))
+        const used = {}
+        // wide windows only go in corners, where they cannot cover the headline
+        const isCorner = (sl) => (sl.left ?? 0) < 0.1 && (sl.top ?? 0) < 0.1
+        for (let i = 0; i < nDeco && slots.length; i++) {
+          let kind = pick(decoPool)
+          if (['ad', 'error', 'counter', 'tape'].includes(kind) && used[kind]) kind = 'emoji'
+          const wide = kind === 'ad' || kind === 'error'
+          const idx = wide ? slots.findIndex(isCorner) : 0
+          if (idx < 0) kind = 'emoji'
+          used[kind] = true
+          const [slot] = slots.splice(Math.max(idx, 0), 1)
+          place(DECOS[kind](), slot, wide && idx >= 0 ? rr(-3, 3) : rr(-15, 15))
+        }
+
+        // ── load picked web fonts, then fit the headline ───────
+        // Rendering once before fonts.ready makes Chrome request the glyph slices.
+        // The screenshot waits for networkidle0, so the fit below lands in time.
+        const loadCss = (f) => new Promise((done) => {
+          const link = el('link', { rel: 'stylesheet', href: f.css, onload: done, onerror: done })
+          document.head.append(link)
+        })
+        const timeout = (ms) => new Promise((done) => setTimeout(done, ms))
+        const fit = () => {
+          render(base)
+          for (let i = 0; i < 40 && (stage.scrollHeight > stage.clientHeight || stage.scrollWidth > stage.clientWidth); i++) {
+            base *= 0.93
+            render(base)
+          }
+        }
+        render(base)
+        Promise.race([
+          Promise.all([...usedFonts].map(loadCss)).then(() => { render(base); return document.fonts.ready }),
+          timeout(10000),
+        ]).then(fit)
+
+        // ── sparkles & stars ───────────────────────────────────
+        for (let i = 0, n = ri(6, 14); i < n; i++) {
+          const sz = rr(30, 90) * U
+          root.append(el('div', { className: 'sparkle' }, { left: rr(0, W - sz) + 'px', top: rr(0, H - sz) + 'px', width: sz + 'px', height: sz + 'px' }))
+        }
+        for (let i = 0, n = ri(4, 10); i < n; i++) {
+          root.append(el('div', { className: 'star', textContent: pick(['★', '☆', '✦']) }, { left: rr(0, W - 40) + 'px', top: rr(0, H - 40) + 'px', fontSize: rr(26, 50) * U + 'px', color: pick(LOUD) }))
+        }
+      })()
+    </script>
+  </body>
+</html>
