@@ -14,6 +14,7 @@ import 梅因说 from './梅因说'
 import 状态码猫猫 from './状态码猫猫'
 import 蔚蓝档案 from './蔚蓝档案'
 import 黑橙网站 from './黑橙网站'
+import WordArt from './wordart'
 
 export default class PluginSticker extends BasePlugin {
   constructor(ctx: Context) {
@@ -36,5 +37,6 @@ export default class PluginSticker extends BasePlugin {
     ctx.plugin(黑橙网站)
     ctx.plugin(喜报悲报)
     ctx.plugin(状态码猫猫)
+    ctx.plugin(WordArt)
   }
 }
