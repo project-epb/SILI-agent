@@ -5,23 +5,15 @@
     <title>wordart</title>
     <!--
       Randomized "ugly WordArt" poster. Query params: text, seed.
-      Local fonts (sili-core image): HYWenHei 35W–85W, Segoe UI Emoji, JetBrains Mono.
-      Extra fonts are sliced CSS packages from 中文网字计划 (@chinese-fonts/* on npm),
-      loaded from npmmirror. Do not switch to cn-font.claude-code-best.win: it 403s
-      requests without an http(s) Referer, and this page is opened from file://.
-      Only the fonts a render picks are loaded; if loading fails, text falls back to
-      HYWenHei.
+      Fonts: see ../_lib/web-fonts.js.
     -->
+    <link rel="stylesheet" href="../_lib/fonts.css" />
+    <script src="../_lib/web-fonts.js"></script>
     <style>
-      @font-face { font-family: WA85; src: local('HYWenHei 85W'), local('HYWenHei-85W'); }
-      @font-face { font-family: WA75; src: local('HYWenHei 75W'), local('HYWenHei-75W'); }
-      @font-face { font-family: WA55; src: local('HYWenHei 55S'), local('HYWenHei-55S'); }
-      @font-face { font-family: WA65; src: local('HYWenHei 65W'), local('HYWenHei-65W'); }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { background: #000; }
       body {
         font-family: WA85, sans-serif;
-        --emoji: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
       }
       #sticker { position: relative; overflow: hidden; }
       .layer { position: absolute; inset: 0; }
@@ -316,45 +308,13 @@
         root.append(stage)
 
         // ── fonts ──────────────────────────────────────────────
-        const NPM = 'https://registry.npmmirror.com/@chinese-fonts'
-        // [package@version, dist dir, family, weight]
-        const WEB_FONTS = [
-          ['syst@3.0.0', 'SourceHanSerifCN', 'Source Han Serif CN VF', 900],
-          ['fhst@3.0.0', '飞花宋体', 'FlyFlowerSong', 400],
-          ['zjmc@3.0.0', '装甲明朝体', 'SoukouMincho', 400],
-          ['lxgwwenkai@3.0.0', 'LXGWWenKai-Medium', 'LXGW WenKai Medium', 500],
-          ['ysyrxk@3.0.0', 'slideyouran-Regular2_0', 'slideyouran', 400],
-          ['hlxsjt@3.0.0', '鸿雷行书简体', 'hongleixingshu', 400],
-          ['dyh@3.0.0', 'SmileySans-Oblique', 'Smiley Sans Oblique', 400],
-          ['zkxw@3.0.0', '站酷小薇LOGO体_猫啃网', 'xiaowei', 400],
-          ['ysbth@3.0.0', '优设标题黑', 'YouSheBiaoTiHei', 400],
-          ['dyzgt@3.0.0', '斗鱼追光体', 'DOUYU Font', 400],
-          ['cezkzdbs@3.0.0', '仓耳周珂正大榜书', 'TsangerZhoukeZhengdabangshu', 400],
-          ['hyqzp@3.0.0', '黄引齐招牌体', 'huangyinqi zhaopai', 400],
-          ['pfmmd@3.0.0', '平方萌萌哒', 'PING FANG MENG MNEG DA', 400],
-          ['zhbtt@3.0.0', '字魂扁桃体', 'zihunbiantaoti', 400],
-          ['cqscbbt@2.0.0', 'YunFengZiKuZhongQingShanChengBangBangTi-2', 'YunFengchongqingbangbangti', 400],
-          ['bxzlzt@3.0.0', '标小智龙珠体', 'LogoSC LongZhuTi', 400],
-          ['mkzyt@3.0.0', '猫啃珠圆体', 'MaokenZhuyuanTi', 400],
-          ['kksjt@3.0.0', 'kuaikanshijieti20231213', '快看世界体', 400],
-          ['maple-mono-cn@2.0.0', 'MapleMono-CN-ExtraBold', 'Maple Mono CN ExtraBold', 800],
-          ['mzxst@3.0.0', 'MZPXflat', 'MuzaiPixel', 400],
-          ['qxs@3.0.0', 'quan', 'QuanPixel 8px', 400],
-        ].map(([pkg, dir, family, weight]) => {
-          const at = pkg.lastIndexOf('@')
-          return { family, weight, css: `${NPM}/${pkg.slice(0, at)}/${pkg.slice(at + 1)}/files/dist/${encodeURIComponent(dir)}/result.css` }
-        })
-        const LOCAL_FONTS = [
-          { family: 'WA85', weight: 400 }, { family: 'WA75', weight: 400 },
-          { family: 'WA55', weight: 400 }, { family: 'JetBrains Mono', weight: 800 },
-        ]
+        const { WEB: WEB_FONTS, LOCAL: LOCAL_FONTS, style: fontStyle } = StickerFonts
         const usedFonts = new Set()
         const pickFont = () => {
           const f = chance(0.3) ? pick(LOCAL_FONTS) : pick(WEB_FONTS)
           if (f.css) usedFonts.add(f)
           return f
         }
-        const fontStyle = (f) => ({ fontFamily: `'${f.family}', WA85, var(--emoji)`, fontWeight: f.weight })
 
         const totalChars = Array.from(TEXT).length
         const hero = chunks.length > 1 ? chunks.length - 1 - (chance(0.3) ? 1 : 0) : 0
@@ -512,11 +472,6 @@
         // ── load picked web fonts, then fit the headline ───────
         // Rendering once before fonts.ready makes Chrome request the glyph slices.
         // The screenshot waits for networkidle0, so the fit below lands in time.
-        const loadCss = (f) => new Promise((done) => {
-          const link = el('link', { rel: 'stylesheet', href: f.css, onload: done, onerror: done })
-          document.head.append(link)
-        })
-        const timeout = (ms) => new Promise((done) => setTimeout(done, ms))
         const fit = () => {
           render(base)
           for (let i = 0; i < 40 && (stage.scrollHeight > stage.clientHeight || stage.scrollWidth > stage.clientWidth); i++) {
@@ -525,10 +480,7 @@
           }
         }
         render(base)
-        Promise.race([
-          Promise.all([...usedFonts].map(loadCss)).then(() => { render(base); return document.fonts.ready }),
-          timeout(10000),
-        ]).then(fit)
+        StickerFonts.load([...usedFonts], () => render(base)).then(fit)
 
         // ── sparkles & stars ───────────────────────────────────
         for (let i = 0, n = ri(6, 14); i < n; i++) {
