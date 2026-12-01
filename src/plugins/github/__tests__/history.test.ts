@@ -87,7 +87,7 @@ describe('HistoryStore cold layer (database)', () => {
   it('keeps serving from memory when the database write fails', async () => {
     // Persistence is an enhancement: a broken database must never cost us a quick reply.
     const db = makeDb()
-    db.upsert.mockRejectedValue(new Error('mongo down'))
+    db.upsert.mockRejectedValue(new Error('db down'))
     const warn = vi.fn()
     const store = new HistoryStore(makeCtx(db, warn), HOT, COLD)
     store.record(['m'], { link: ['x'] }, 'b')
@@ -162,7 +162,7 @@ describe('HistoryStore cold layer (database)', () => {
 
   it('fetch() returns undefined when the database is down', async () => {
     const db = makeDb()
-    db.get.mockRejectedValue(new Error('mongo down'))
+    db.get.mockRejectedValue(new Error('db down'))
     const warn = vi.fn()
     const store = new HistoryStore(makeCtx(db, warn), HOT, COLD)
     await expect(store.fetch('m')).resolves.toBeUndefined()
@@ -181,7 +181,7 @@ describe('HistoryStore cold layer (database)', () => {
 
   it('prune() survives a database that is down', async () => {
     const db = makeDb()
-    db.remove.mockRejectedValue(new Error('mongo down'))
+    db.remove.mockRejectedValue(new Error('db down'))
     const warn = vi.fn()
     const store = new HistoryStore(makeCtx(db, warn), HOT, COLD)
     await expect(store.prune()).resolves.toBeUndefined()

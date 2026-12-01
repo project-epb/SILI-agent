@@ -25,7 +25,7 @@ describe('isPublicIPv4', () => {
   })
 
   it('refuses anything that is not a dotted IPv4 address', () => {
-    for (const ip of ['localhost', 'sili-mongo', '::1', '1.2.3', '1.2.3.256', '01.2.3.4x'])
+    for (const ip of ['localhost', 'sili-napcat', '::1', '1.2.3', '1.2.3.256', '01.2.3.4x'])
       expect(isPublicIPv4(ip), ip).toBe(false)
   })
 })

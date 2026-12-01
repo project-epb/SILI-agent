@@ -39,29 +39,6 @@ services:
       # 遗留一份几百 MB 的孤儿，且复用旧卷时会遮蔽镜像/依赖的更新。
       - sili_node_modules:/app/node_modules
       - sili_puppeteer_cache:/root/.cache/puppeteer
-    depends_on:
-      - mongo
-
-  mongo:
-    container_name: sili-mongo
-    # Pinned to the exact mongod release; a floating `8` tag can jump minor
-    # versions on the next pull. Bump deliberately.
-    image: mongo:8.2.11
-    mem_limit: 256m
-    networks:
-      sili-network:
-        aliases:
-          - mongo.sili.local
-    restart: unless-stopped
-    ports:
-      # 我们暴露此端口到宿主机，这样就能通过 MongoDB Compase 等应用连接它
-      - '127.0.0.1:27017:27017'
-    # 暂时不设密码，注意配置防火墙，不能将此端口暴露到公网
-    # environment:
-    #   MONGO_INITDB_ROOT_USERNAME: ${DB_MONGO_USER}
-    #   MONGO_INITDB_ROOT_PASSWORD: ${DB_MONGO_PASSWORD}
-    volumes:
-      - mongo_data:/data/db
 
   # https://github.com/NapNeko/NapCat-Docker
   napcat:
@@ -94,7 +71,5 @@ volumes:
     name: sili_node_modules
   sili_puppeteer_cache:
     name: sili_puppeteer_cache
-  mongo_data:
-    name: sili_mongo_data
   qqnt_data:
     name: sili_qqnt_data

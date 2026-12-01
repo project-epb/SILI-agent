@@ -138,7 +138,6 @@ dist
 # dotenv files
 .env*
 !.env.project
-!.env.vault
 
 # badwords list
 badwords.ini
@@ -149,7 +148,6 @@ badwords.ini
 /.debug
 
 # runtime data
-/data/mongo
 /data/private
 
 # backup data

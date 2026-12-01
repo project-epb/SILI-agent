@@ -43,6 +43,7 @@ import ChannelMessageHistory, {
 import HTMLService from '@/services/html'
 
 import PluginAbout from '~/about'
+import * as PluginAdminFlag from '~/admin-flag'
 import PatchCallme from '~/callme'
 import PluginCanIUse from '~/caniuse'
 import PluginComfyUI from '~/comfy-ui'
@@ -87,7 +88,7 @@ import AdapterDingtalk from '@koishijs/plugin-adapter-dingtalk'
 import AdapterDiscord from '@koishijs/plugin-adapter-discord'
 import AdapterKook from '@koishijs/plugin-adapter-kook'
 import AdapterLark from '@koishijs/plugin-adapter-lark'
-import * as PluginAdmin from '@koishijs/plugin-admin'
+import PluginAdmin from '@koishijs/plugin-admin'
 import PluginAnalytics from '@koishijs/plugin-analytics'
 import PluginAuth from '@koishijs/plugin-auth'
 import * as PluginBind from '@koishijs/plugin-bind'
@@ -101,7 +102,6 @@ import PluginExplorer from '@koishijs/plugin-explorer'
 import * as PluginHelp from '@koishijs/plugin-help'
 import PluginInsight from '@koishijs/plugin-insight'
 import * as PluginLogger from '@koishijs/plugin-logger'
-import * as PluginSandbox from '@koishijs/plugin-sandbox'
 import * as PluginStatus from '@koishijs/plugin-status'
 
 import AdapterOnebot from 'koishi-plugin-adapter-onebot'
@@ -292,6 +292,8 @@ function install(app: App) {
       featLevels: { help: 0, novelai: 100 },
     })
     ctx.plugin(PluginAdmin) // channel user auth, assign
+    // user.flag / channel.flag (ban with `user.flag -u <user> -s ignore`)
+    ctx.plugin(PluginAdminFlag)
     // `group:admin` 权限、authority 与 permissions 并写时补 authority:n、放开 `channel` 父指令
     ctx.plugin(CommandPermissions)
     ctx.plugin(PluginBind)
@@ -344,7 +346,6 @@ function install(app: App) {
           type === 'login-updated'
       )
       .plugin(PluginStatus)
-    ctx.plugin(PluginSandbox)
     ctx.plugin(PluginLlmDashboard)
     ctx.plugin(PluginLlmAdmin)
     // 频道管理器：查看官方 bot 所在的群和私聊过的人，激活或取消（authority 4）

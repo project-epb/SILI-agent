@@ -11,6 +11,7 @@
     "composite": true,
     "incremental": true,
     "skipLibCheck": true,
+    "types": ["node"],
     "esModuleInterop": true,
     "jsx": "react-jsx",
     "jsxImportSource": "@/satori-jsx",

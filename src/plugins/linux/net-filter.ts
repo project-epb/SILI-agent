@@ -1,6 +1,6 @@
 /**
  * Which IPv4 targets the guest may reach. sili-core shares a docker network
- * with an unauthenticated mongo, NapCat and the AI gateway, and the cloud
+ * with NapCat and the AI gateway, and the cloud
  * metadata service sits at 100.100.100.200: everything but the public
  * internet is refused. The guest has no IPv6.
  */

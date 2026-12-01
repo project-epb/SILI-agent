@@ -15,7 +15,9 @@ import {
 } from './anthropic-adapter'
 import { ResolvedPart, resolveUserParts } from './images'
 
-function mapAnthropicStopReason(reason: string | undefined): StreamFinishReason {
+function mapAnthropicStopReason(
+  reason: string | undefined
+): StreamFinishReason {
   switch (reason) {
     case 'end_turn':
     case 'stop_sequence':
@@ -46,12 +48,17 @@ export class AnthropicProvider extends LLMProviderBase {
     const resolved = new Map<ChatMessage, ResolvedPart[]>()
     for (const m of rest)
       if (m.role === 'user' && m.images?.length)
-        resolved.set(m, await resolveUserParts(m, this.vision, this.imageSource))
+        resolved.set(
+          m,
+          await resolveUserParts(m, this.vision, this.imageSource)
+        )
 
     const body: Anthropic.MessageCreateParams = {
       model: options.model,
       max_tokens: options.maxTokens ?? 1024,
-      temperature: options.temperature ?? 0.8,
+      // API version 2026-10-21 (SDK 1.x) rejects temperature/top_p/top_k
+      // with a 400 on every model; do not send them.
+      // temperature: options.temperature ?? 0.8,
       system: system || undefined,
       messages: toAnthropicMessages(rest, resolved),
       stream: true,
