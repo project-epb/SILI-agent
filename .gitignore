@@ -149,7 +149,6 @@ badwords.ini
 /.debug
 
 # runtime data
-/data/mongo
 /data/private
 
 # backup data

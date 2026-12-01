@@ -12,7 +12,6 @@ import process from 'node:process'
 
 import type { Profile } from '@/profiles/types'
 
-import PluginMongo from '@koishijs/plugin-database-mongo'
 import PluginSQLite from '@koishijs/plugin-database-sqlite'
 import PluginServer from '@koishijs/plugin-server'
 
@@ -77,24 +76,11 @@ export function createApp(profile: Profile, env = process.env) {
 }
 
 export function installDatabase(app: App, env = process.env) {
-  const backend = env.SILI_DATABASE || 'mongo'
-  if (backend === 'sqlite') {
-    const path = resolve(app.baseDir, 'data/sili.sqlite')
-    if (!existsSync(path))
-      throw new Error('SILI SQLite migration file is missing')
-    const driver = env.SILI_SQLITE_DRIVER || 'wasm'
-    if (driver !== 'wasm' && driver !== 'native')
-      throw new Error('Unknown SILI_SQLITE_DRIVER')
-    app.plugin(driver === 'native' ? NativeSQLite : PluginSQLite, { path })
-    app.logger('database').info('SQLite driver: %s', driver)
-    return
-  }
-  if (backend !== 'mongo') throw new Error('Unknown SILI_DATABASE backend')
-  app.plugin(PluginMongo, {
-    host: env.DB_MONGO_HOST,
-    port: Number(env.DB_MONGO_PORT),
-    // username: env.DB_MONGO_USER,
-    // password: env.DB_MONGO_PASSWORD,
-    database: env.DB_MONGO_DATABASE,
-  })
+  const path = resolve(app.baseDir, 'data/sili.sqlite')
+  if (!existsSync(path)) throw new Error('SILI SQLite database file is missing')
+  const driver = env.SILI_SQLITE_DRIVER || 'wasm'
+  if (driver !== 'wasm' && driver !== 'native')
+    throw new Error('Unknown SILI_SQLITE_DRIVER')
+  app.plugin(driver === 'native' ? NativeSQLite : PluginSQLite, { path })
+  app.logger('database').info('SQLite driver: %s', driver)
 }

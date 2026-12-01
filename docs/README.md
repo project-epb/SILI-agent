@@ -40,12 +40,6 @@ SILI 服务是基于 Docker 容器的，因此需要安装 Docker 以及 Docker 
 
 自动签发 Let's Encrypt 证书。
 
-### sili-mongo
-
-MongoDB 8.0 镜像。
-
-**没有设密码，不能暴露 27017 端口到公网。**
-
 ### sili-llonebot
 
 登录扫码：
