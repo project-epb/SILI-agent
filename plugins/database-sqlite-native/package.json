@@ -6,10 +6,10 @@
   "description": "Native SQLite driver for SILI's Minato 3",
   "main": "index.ts",
   "dependencies": {
-    "@minatojs/sql-utils": "5.5.0",
+    "@minatojs/sql-utils": "5.6.0",
     "cosmokit": "1.8.0"
   },
   "peerDependencies": {
-    "minato": "^3.6.0"
+    "minato": "^3.7.0"
   }
 }
