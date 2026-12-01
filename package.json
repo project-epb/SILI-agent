@@ -29,7 +29,7 @@
     "yml-register": "^1.2.5"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.86.1",
+    "@anthropic-ai/sdk": "^1.15.0",
     "@cordisjs/plugin-http": "^0.6.3",
     "@koishijs/plugin-adapter-dingtalk": "^2.5.2",
     "@koishijs/plugin-adapter-discord": "^4.6.2",
