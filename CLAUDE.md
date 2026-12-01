@@ -26,7 +26,7 @@ Runtime: **bun**（dev 与生产统一）。bun 同时是包管理器和运行�
 
 **格式化**：`.prettierrc.cjs` 配了 `@trivago/prettier-plugin-sort-imports`，import 有分组顺序（`dotenv → koishi → node: → @/ → ~/ → $utils/ → @koishijs/ → koishi- → 第三方 → 相对`，组间空行）。format 脚本只跑 `src`（根目录 docs/config 不归 prettier 管）。注意 `src` 里仍有一批历史文件未格式化，所以 **别整体跑 `bun run format`（会 reformat 历史文件、污染 diff）——推送前只格式化本次改动过的文件**，单独作为最后一笔提交，别混进功能 diff。
 
-**已知 tsc 噪音**：`npx tsc --noEmit` 会报若干 `ctx.plugin(...)` 的 `No overload matches this call`——koishi 4.9 前后一次较大的类型调整所致，命中的是几个停更的老第三方插件，**不影响实际运行**。别把它们当成自己改动引入的错误。另一类是 `plugins/` 下控制台插件（llm-admin、llm-dashboard、qqbot-admin）的 `ctx.console.addListener('xxx/...')` 报 `not assignable to parameter of type '"ping"'`：`@koishijs/console` 的 `Events` 类型扩展在本仓库的 tsc 配置下不生效，同样不影响运行。
+**已知 tsc 噪音**：`npx tsc --noEmit` 会报若干 `ctx.plugin(...)` 的 `No overload matches this call`——koishi 4.9 前后一次较大的类型调整所致，命中的是几个停更的老第三方插件，**不影响实际运行**。别把它们当成自己改动引入的错误。另一类是 `plugins/` 下控制台插件（llm-admin、llm-dashboard、qqbot-admin、sticker-admin、feedback、linux-admin）的 `ctx.console.addListener('xxx/...')` 报错：要么是事件名 `not assignable to parameter of type 'keyof Events'`，要么是处理函数返回 `Promise<...>` 与 `Events` 里声明的同步返回类型不匹配。`@koishijs/console` 的 `Events` 类型扩展在本仓库对各插件生效不全，同样不影响运行。
 
 ## 路径别名（tsconfig）
 

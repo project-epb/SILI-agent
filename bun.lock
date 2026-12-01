@@ -13,7 +13,7 @@
         "@koishijs/plugin-adapter-lark": "^3.12.6",
         "@koishijs/plugin-adapter-qq": "^4.14.0",
         "@koishijs/plugin-adapter-satori": "^1.5.1",
-        "@koishijs/plugin-admin": "^1.4.0",
+        "@koishijs/plugin-admin": "^2.0.0",
         "@koishijs/plugin-analytics": "^2.0.6",
         "@koishijs/plugin-auth": "^4.1.7",
         "@koishijs/plugin-bind": "^1.5.1",
@@ -326,7 +326,7 @@
 
     "@koishijs/plugin-adapter-satori": ["@koishijs/plugin-adapter-satori@1.5.1", "https://registry.npmmirror.com/@koishijs/plugin-adapter-satori/-/plugin-adapter-satori-1.5.1.tgz", { "dependencies": { "@satorijs/adapter-satori": "^1.5.1" }, "peerDependencies": { "koishi": "^4.18.6" } }, "sha512-V7hBu/JP5Ra+r5fw5863x6kEYQyyl97umgcn43Bj8cz9greP/sR9vefzJAjdW0DKxLo/NdJMGHCQ6LFp9XKu5g=="],
 
-    "@koishijs/plugin-admin": ["@koishijs/plugin-admin@1.4.0", "https://registry.npmmirror.com/@koishijs/plugin-admin/-/plugin-admin-1.4.0.tgz", { "peerDependencies": { "koishi": "4.18.0" } }, "sha512-fZozLUxjyLMW6WV18Sw5H8hDXKeiTe5T7868YFw+OFead16FJv2r4O7FsxfyHtaMhWaOxTkezCPK/32A8zt2wg=="],
+    "@koishijs/plugin-admin": ["@koishijs/plugin-admin@2.0.0", "https://registry.npmmirror.com/@koishijs/plugin-admin/-/plugin-admin-2.0.0.tgz", { "dependencies": { "throttle-debounce": "^3.0.1" }, "peerDependencies": { "@koishijs/plugin-console": "^5.30.11", "koishi": "^4.18.11" }, "optionalPeers": ["@koishijs/plugin-console"] }, "sha512-jspV1lFr9W2YboGqnDYjvgzHSr15ojuchSN/7kzFFPYFQl8l2jIvpHBAxjpRmNY7RR+nl2T24Q595WMouBXvYA=="],
 
     "@koishijs/plugin-analytics": ["@koishijs/plugin-analytics@2.0.6", "https://registry.npmmirror.com/@koishijs/plugin-analytics/-/plugin-analytics-2.0.6.tgz", { "dependencies": { "@koishijs/console": "5.25.4" }, "peerDependencies": { "@koishijs/plugin-console": "5.30.1", "koishi": "4.18.0" } }, "sha512-SGZelLyWEQanIOnezhDgBKIZtKhwBvWry5CqSmGlFS/eM0hD0SKtS8fmrZAlKQ1ieBptLEJHpnHtl0fkQ7RRZA=="],
 

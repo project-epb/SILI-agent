@@ -37,7 +37,7 @@
     "@koishijs/plugin-adapter-lark": "^3.12.6",
     "@koishijs/plugin-adapter-qq": "^4.14.0",
     "@koishijs/plugin-adapter-satori": "^1.5.1",
-    "@koishijs/plugin-admin": "^1.4.0",
+    "@koishijs/plugin-admin": "^2.0.0",
     "@koishijs/plugin-analytics": "^2.0.6",
     "@koishijs/plugin-auth": "^4.1.7",
     "@koishijs/plugin-bind": "^1.5.1",
