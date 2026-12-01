@@ -43,6 +43,7 @@ import ChannelMessageHistory, {
 import HTMLService from '@/services/html'
 
 import PluginAbout from '~/about'
+import * as PluginAdminFlag from '~/admin-flag'
 import PatchCallme from '~/callme'
 import PluginCanIUse from '~/caniuse'
 import PluginComfyUI from '~/comfy-ui'
@@ -291,6 +292,8 @@ function install(app: App) {
       featLevels: { help: 0, novelai: 100 },
     })
     ctx.plugin(PluginAdmin) // channel user auth, assign
+    // user.flag / channel.flag (ban with `user.flag -u <user> -s ignore`)
+    ctx.plugin(PluginAdminFlag)
     // `group:admin` 权限、authority 与 permissions 并写时补 authority:n、放开 `channel` 父指令
     ctx.plugin(CommandPermissions)
     ctx.plugin(PluginBind)
