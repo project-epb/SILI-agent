@@ -90,7 +90,7 @@
     "puppeteer": "^24.43.1",
     "satteri": "^0.11.7",
     "shiki": "^4.6.0",
-    "unkernel": "0.2.0-261121-e69adda",
+    "unkernel": "0.3.0-261130-3ef745b",
     "wiki-saikou": "^7.8.1"
   },
   "workspaces": [
