@@ -1,0 +1,15 @@
+{
+  "name": "@sili/adapter-qq",
+  "version": "0.0.0",
+  "private": true,
+  "description": "QQ Official Bot adapter for SILI",
+  "license": "MIT",
+  "main": "src/index.ts",
+  "dependencies": {
+    "@noble/ed25519": "^2.2.3",
+    "image-size": "^2.0.4"
+  },
+  "peerDependencies": {
+    "koishi": "^4.18.11"
+  }
+}

@@ -33,6 +33,7 @@
         "@minatojs/driver-sqlite": "4.7.0",
         "@minatojs/sql-utils": "5.6.0",
         "@octokit/webhooks-methods": "^6.0.0",
+        "@sili/adapter-qq": "workspace:*",
         "@tavily/core": "^1.1.0",
         "fexios": "^6.4.1",
         "flourite": "^1.3.0",
@@ -40,7 +41,6 @@
         "json5": "^2.2.3",
         "koishi": "^4.18.11",
         "koishi-plugin-adapter-onebot": "^6.9.5",
-        "koishi-plugin-adapter-qq-crack": "^1.0.34",
         "koishi-plugin-assets-s3": "^1.3.2",
         "koishi-plugin-autowithdraw-fix": "^1.3.7",
         "koishi-plugin-basedata": "^0.2.0",
@@ -78,6 +78,17 @@
         "typescript": "^6.0.3",
         "vitest": "^5.1.2",
         "yml-register": "^1.2.5",
+      },
+    },
+    "plugins/adapter-qq": {
+      "name": "@sili/adapter-qq",
+      "version": "0.0.0",
+      "dependencies": {
+        "@noble/ed25519": "^2.2.3",
+        "image-size": "^2.0.4",
+      },
+      "peerDependencies": {
+        "koishi": "^4.18.11",
       },
     },
     "plugins/database-sqlite-native": {
@@ -137,7 +148,6 @@
   "patchedDependencies": {
     "koishi-plugin-rate-limit@2.0.4": "patches/koishi-plugin-rate-limit@2.0.4.patch",
     "@koishijs/plugin-auth@4.1.7": "patches/@koishijs%2Fplugin-auth@4.1.7.patch",
-    "koishi-plugin-adapter-qq-crack@1.0.34": "patches/koishi-plugin-adapter-qq-crack@1.0.34.patch",
     "koishi-plugin-assets-s3@1.3.2": "patches/koishi-plugin-assets-s3@1.3.2.patch",
   },
   "packages": {
@@ -371,6 +381,8 @@
 
     "@napi-rs/wasm-runtime": ["@napi-rs/wasm-runtime@1.2.7", "https://registry.npmmirror.com/@napi-rs/wasm-runtime/-/wasm-runtime-1.2.7.tgz", { "dependencies": { "@tybys/wasm-util": "^0.10.3" }, "peerDependencies": { "@emnapi/core": "^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3", "@emnapi/runtime": "^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3" } }, "sha512-zJccwplOAbgfZju95IUHazLnx9RAPtPN2YGJXI6UbrgeaR9QfPjGrQL6ERkSAtnVCA4Q+83ApGyaX5zdpCaKkQ=="],
 
+    "@noble/ed25519": ["@noble/ed25519@2.3.0", "https://registry.npmmirror.com/@noble/ed25519/-/ed25519-2.3.0.tgz", {}, "sha512-M7dvXL2B92/M7dw9+gzuydL8qn/jiqNHaoR3Q+cb1q1GHV7uwE17WCyFMG+Y+TZb5izcaXk5TdJRrDUxHXL78A=="],
+
     "@octokit/webhooks-methods": ["@octokit/webhooks-methods@6.0.0", "https://registry.npmmirror.com/@octokit/webhooks-methods/-/webhooks-methods-6.0.0.tgz", {}, "sha512-MFlzzoDJVw/GcbfzVC1RLR36QqkTLUf79vLVO3D+xn7r0QgxnFoLZgtrzxiQErAjFUOdH6fas2KeQJ1yr/qaXQ=="],
 
     "@octokit/webhooks-types": ["@octokit/webhooks-types@5.8.0", "https://registry.npmmirror.com/@octokit/webhooks-types/-/webhooks-types-5.8.0.tgz", {}, "sha512-8adktjIb76A7viIdayQSFuBEwOzwhDC+9yxZpKNHjfzrlostHCw0/N7JWpWMObfElwvJMk2fY2l1noENCk9wmw=="],
@@ -450,6 +462,8 @@
     "@shikijs/vscode-textmate": ["@shikijs/vscode-textmate@10.1.0", "https://registry.npmmirror.com/@shikijs/vscode-textmate/-/vscode-textmate-10.1.0.tgz", {}, "sha512-cVBuhDQjBZaNMTwBquYfPydrUP+E3hE6oYGasx8h6ZrODIM7/r+gxLDXdd66oszbrggZHEntdE6j+5gYIVyMWQ=="],
 
     "@shopify/semaphore": ["@shopify/semaphore@3.1.0", "https://registry.npmmirror.com/@shopify/semaphore/-/semaphore-3.1.0.tgz", {}, "sha512-LxonkiWEu12FbZhuOMhsdocpxCqm7By8C/2U9QgNuEoXUx2iMrlXjJv3p93RwfNC6TrdlNRo17gRer1z1309VQ=="],
+
+    "@sili/adapter-qq": ["@sili/adapter-qq@workspace:plugins/adapter-qq"],
 
     "@sili/database-sqlite-native": ["@sili/database-sqlite-native@workspace:plugins/database-sqlite-native"],
 
@@ -935,7 +949,7 @@
 
     "ieee754": ["ieee754@1.2.1", "https://registry.npmmirror.com/ieee754/-/ieee754-1.2.1.tgz", {}, "sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA=="],
 
-    "image-size": ["image-size@1.2.1", "https://registry.npmmirror.com/image-size/-/image-size-1.2.1.tgz", { "dependencies": { "queue": "6.0.2" }, "bin": { "image-size": "bin/image-size.js" } }, "sha512-rH+46sQJ2dlwfjfhCyNx5thzrv+dtmBIhPHk0zgRUukHzZ/kRueTJXoYYsclBaKcSMBWuGbOFXtioLpzTb5euw=="],
+    "image-size": ["image-size@2.3.0", "https://registry.npmmirror.com/image-size/-/image-size-2.3.0.tgz", { "bin": { "image-size": "bin/image-size.js" } }, "sha512-OirTT5/ya5cES3zMK1MHMIZMI+ibRSbLLoggn6dKJxdGI257GjXjmTz2+a5DzCSXrItGJuJb9H4pWYVMtUQ5JQ=="],
 
     "import-fresh": ["import-fresh@3.3.1", "https://registry.npmmirror.com/import-fresh/-/import-fresh-3.3.1.tgz", { "dependencies": { "parent-module": "1.0.1", "resolve-from": "4.0.0" } }, "sha512-TR3KfrTZTYLPB6jUjfx6MF9WcWrHL9su5TObK4ZkYgBdWKPOFoSoQIdEuTuR82pmtxH2spWG9h6etwfr1pLBqQ=="],
 
@@ -1000,8 +1014,6 @@
     "koishi": ["koishi@4.18.11", "https://registry.npmmirror.com/koishi/-/koishi-4.18.11.tgz", { "dependencies": { "@koishijs/core": "4.18.11", "@koishijs/loader": "4.6.11", "@koishijs/plugin-http": "^0.6.3", "@koishijs/plugin-proxy-agent": "^0.3.3", "@koishijs/plugin-server": "^3.2.9", "@koishijs/utils": "^7.2.1", "@satorijs/core": "^4.6.0", "cac": "^6.7.14", "kleur": "^4.1.5" }, "bin": "bin.js" }, "sha512-WPpPFb5G/bChcV+cKF4EU3o5kmdQHc0Wg9nWP2/QT4dTzADSIYOmgwssO706fo97tfGF8Xa716CINHTzAPbXlg=="],
 
     "koishi-plugin-adapter-onebot": ["koishi-plugin-adapter-onebot@6.9.5", "https://registry.npmmirror.com/koishi-plugin-adapter-onebot/-/koishi-plugin-adapter-onebot-6.9.5.tgz", { "dependencies": { "qface": "^1.4.1" }, "peerDependencies": { "koishi": "^4.18.6" } }, "sha512-lyuoFqhAUyhaTe0OKXL3RPY7PTT9s31dkKy/O3k6eYdu3jYfrLzVe0pIod/drZxpiwIyXlwdItN+K0VGieMRtw=="],
-
-    "koishi-plugin-adapter-qq-crack": ["koishi-plugin-adapter-qq-crack@1.0.34", "https://registry.npmmirror.com/koishi-plugin-adapter-qq-crack/-/koishi-plugin-adapter-qq-crack-1.0.34.tgz", { "peerDependencies": { "koishi": "^4.18.9" } }, "sha512-5R8AX1w1EzhDUNCX4RUMCCcxrLWrEIL70BrGBNN1C1u6UqrGLvVgqgiZSpZlu1QHTjW2BP1U4dBzuCa+LYNfUg=="],
 
     "koishi-plugin-assets-s3": ["koishi-plugin-assets-s3@1.3.2", "https://registry.npmmirror.com/koishi-plugin-assets-s3/-/koishi-plugin-assets-s3-1.3.2.tgz", { "dependencies": { "@aws-sdk/client-s3": "3.685.0", "@koishijs/assets": "1.1.2" }, "peerDependencies": { "koishi": "4.18.0" } }, "sha512-C3VCgCT9dfev5OoOqCG5H0sPXQzkCaG0Qh4IHaA+tMapcGWgtCiiBPlp8AFCPJxXBO5eYXV2LyOsSU/zZ/rCMQ=="],
 
@@ -1560,6 +1572,8 @@
     "koa-body/zod": ["zod@3.24.1", "https://registry.npmmirror.com/zod/-/zod-3.24.1.tgz", {}, "sha512-muH7gBL9sI1nciMZV67X5fTKKBLtwpZ5VBp1vsOQzj1MhrBZ4wlVCm3gedKZWLp0Oyel8sIGfeiz54Su+OVT+A=="],
 
     "koishi-plugin-mediawiki/wiki-saikou": ["wiki-saikou@3.4.0", "https://registry.npmmirror.com/wiki-saikou/-/wiki-saikou-3.4.0.tgz", { "dependencies": { "@vue/reactivity": "3.5.12", "fexios": "1.7.1", "tslib": "2.8.1" } }, "sha512-Lp6UrM2LqmZWCLxO2h0idhUEf7KiVpwpML3fLtkrqSFcXwjWOlWkkhKR1j7voSHbQpWy9pL1kLFoXfYCMfVeDA=="],
+
+    "koishi-plugin-novelai/image-size": ["image-size@1.2.1", "https://registry.npmmirror.com/image-size/-/image-size-1.2.1.tgz", { "dependencies": { "queue": "6.0.2" }, "bin": { "image-size": "bin/image-size.js" } }, "sha512-rH+46sQJ2dlwfjfhCyNx5thzrv+dtmBIhPHk0zgRUukHzZ/kRueTJXoYYsclBaKcSMBWuGbOFXtioLpzTb5euw=="],
 
     "minato/cosmokit": ["cosmokit@1.8.1", "https://registry.npmmirror.com/cosmokit/-/cosmokit-1.8.1.tgz", {}, "sha512-PDBv4l90xZKrUsZ0vtoycgZpO/j4iFsqJXrAxsyBDsnQRI7ZMJXIjgDJsKNjd5L8jnVnnlrDCdhkFbTncgCVjQ=="],
 

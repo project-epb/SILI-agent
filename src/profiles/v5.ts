@@ -105,7 +105,7 @@ import * as PluginLogger from '@koishijs/plugin-logger'
 import * as PluginStatus from '@koishijs/plugin-status'
 
 import AdapterOnebot from 'koishi-plugin-adapter-onebot'
-import AdapterQQ from 'koishi-plugin-adapter-qq-crack'
+import AdapterQQ from '@sili/adapter-qq'
 import PluginAssetsS3 from 'koishi-plugin-assets-s3'
 import * as PluginBasedata from 'koishi-plugin-basedata'
 import * as PluginFeedback from 'koishi-plugin-feedback'

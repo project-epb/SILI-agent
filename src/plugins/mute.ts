@@ -8,7 +8,7 @@ import { Context, Time } from 'koishi'
 
 import BasePlugin from '~/_boilerplate'
 
-import { QQBot } from 'koishi-plugin-adapter-qq-crack'
+import { QQBot } from '@sili/adapter-qq'
 
 export default class PluginMute extends BasePlugin {
   constructor(public ctx: Context) {
