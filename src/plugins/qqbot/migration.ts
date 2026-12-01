@@ -114,12 +114,13 @@ export class MigrationFeatures {
    * plugin-bind registers it later (it waits for the database).
    */
   private setupBind() {
+    // `$zh-CN` is koishi's override layer: render() reads it before `zh-CN`,
+    // regardless of load order. Do not define under `zh-CN`: replacing
+    // plugin-bind's keys logs an "override" warning per key.
+    this.ctx.i18n.define('$zh-CN', 'commands.bind', BIND_COPY)
     const patch = (command: Command) => {
       if (command.name !== 'bind') return
       if (!(BIND_ALIAS in command._aliases)) command.alias(BIND_ALIAS)
-      // i18n: the last definition wins, and plugin-bind defines its copy
-      // before registering the command, so this lands after it.
-      this.ctx.i18n.define('zh-CN', 'commands.bind', BIND_COPY)
     }
     const existing = this.ctx.$commander.get('bind')
     if (existing) patch(existing)
