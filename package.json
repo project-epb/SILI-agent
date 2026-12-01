@@ -21,7 +21,7 @@
     "@satorijs/element": "^3.2.0",
     "@trivago/prettier-plugin-sort-imports": "^6.0.3",
     "@types/node": "^24.19.4",
-    "dotenv": "^17.4.2",
+    "dotenv": "^18.0.10",
     "dotenv-vault": "^1.27.0",
     "prettier": "^3.10.1",
     "typescript": "^6.0.3",

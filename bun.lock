@@ -73,7 +73,7 @@
         "@satorijs/element": "^3.2.0",
         "@trivago/prettier-plugin-sort-imports": "^6.0.3",
         "@types/node": "^24.19.4",
-        "dotenv": "^17.4.2",
+        "dotenv": "^18.0.10",
         "dotenv-vault": "^1.27.0",
         "prettier": "^3.10.1",
         "typescript": "^6.0.3",
@@ -886,7 +886,7 @@
 
     "domutils": ["domutils@3.1.0", "https://registry.npmmirror.com/domutils/-/domutils-3.1.0.tgz", { "dependencies": { "dom-serializer": "2.0.0", "domelementtype": "2.3.0", "domhandler": "5.0.3" } }, "sha512-H78uMmQtI2AhgDJjWeQmHwJJ2bLPD3GMmO7Zja/ZZh84wkm+4ut+IUnUdRa8uCGX88DiVx1j6FRe1XfxEgjEZA=="],
 
-    "dotenv": ["dotenv@17.4.2", "https://registry.npmmirror.com/dotenv/-/dotenv-17.4.2.tgz", {}, "sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw=="],
+    "dotenv": ["dotenv@18.0.10", "https://registry.npmmirror.com/dotenv/-/dotenv-18.0.10.tgz", { "bin": { "dotenv": "dist/cli.cjs" } }, "sha512-89FAA1xchzK2mxVWdr5F/0rldwiueXs6zJM86rO66EzekR1iBdiXRthyG+m5GvkJaFH3C2LESzamTkgndmLT2A=="],
 
     "dotenv-vault": ["dotenv-vault@1.27.0", "https://registry.npmmirror.com/dotenv-vault/-/dotenv-vault-1.27.0.tgz", { "dependencies": { "@oclif/core": "^1", "@oclif/plugin-help": "^5.2.15", "@oclif/plugin-not-found": "^2.3.34", "@oclif/plugin-update": "^3.1.16", "@oclif/plugin-warn-if-update-available": "^2.0.46", "axios": "^1.6.7", "chalk": "^4.1.2", "dotenv": "^16.3.1" }, "bin": { "dotenv-vault": "bin/run" } }, "sha512-4X5fsoG5VVyXoejCdiw/CduchHBk3Ik2WOHXOt2ZVMwFQQFcy+mS5PaSf05jxL4dWydbFEvH53dEWC56/W5aQg=="],
 
