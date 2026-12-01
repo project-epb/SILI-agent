@@ -101,7 +101,6 @@ import PluginExplorer from '@koishijs/plugin-explorer'
 import * as PluginHelp from '@koishijs/plugin-help'
 import PluginInsight from '@koishijs/plugin-insight'
 import * as PluginLogger from '@koishijs/plugin-logger'
-import * as PluginSandbox from '@koishijs/plugin-sandbox'
 import * as PluginStatus from '@koishijs/plugin-status'
 
 import AdapterOnebot from 'koishi-plugin-adapter-onebot'
@@ -344,7 +343,6 @@ function install(app: App) {
           type === 'login-updated'
       )
       .plugin(PluginStatus)
-    ctx.plugin(PluginSandbox)
     ctx.plugin(PluginLlmDashboard)
     ctx.plugin(PluginLlmAdmin)
     // 频道管理器：查看官方 bot 所在的群和私聊过的人，激活或取消（authority 4）

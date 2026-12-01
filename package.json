@@ -52,7 +52,6 @@
     "@koishijs/plugin-help": "^2.4.6",
     "@koishijs/plugin-insight": "^3.5.2",
     "@koishijs/plugin-logger": "^2.6.9",
-    "@koishijs/plugin-sandbox": "^3.4.2",
     "@koishijs/plugin-server": "^3.2.9",
     "@koishijs/plugin-status": "^7.4.10",
     "@minatojs/driver-sqlite": "4.7.0",

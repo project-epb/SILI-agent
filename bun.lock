@@ -28,7 +28,6 @@
         "@koishijs/plugin-help": "^2.4.6",
         "@koishijs/plugin-insight": "^3.5.2",
         "@koishijs/plugin-logger": "^2.6.9",
-        "@koishijs/plugin-sandbox": "^3.4.2",
         "@koishijs/plugin-server": "^3.2.9",
         "@koishijs/plugin-status": "^7.4.10",
         "@minatojs/driver-sqlite": "4.7.0",
@@ -356,8 +355,6 @@
     "@koishijs/plugin-logger": ["@koishijs/plugin-logger@2.6.9", "https://registry.npmmirror.com/@koishijs/plugin-logger/-/plugin-logger-2.6.9.tgz", { "dependencies": { "@koishijs/console": "^5.30.2" }, "peerDependencies": { "@koishijs/plugin-console": "^5.30.2", "koishi": "^4.18.3" }, "optionalPeers": ["@koishijs/plugin-console"] }, "sha512-5+xkT67symDXnwC+i8ZFKL+3E6GvLZ6ga6cPxwaqXYyhW9CtV+FbeulCScZgMDpGOiaxSCGIjjUorAln8Q94/g=="],
 
     "@koishijs/plugin-proxy-agent": ["@koishijs/plugin-proxy-agent@0.3.3", "https://registry.npmmirror.com/@koishijs/plugin-proxy-agent/-/plugin-proxy-agent-0.3.3.tgz", { "dependencies": { "@cordisjs/plugin-proxy-agent": "0.3.3" }, "peerDependencies": { "koishi": "4.18.0" } }, "sha512-pOpsHNVn3RVpPwdQjHNBRFsuq02sAS5NRVSuWWSHBPwIQ+QWu5232Au9RVH/DHBvx6XLWOm+WePMo4gRaxsVgg=="],
-
-    "@koishijs/plugin-sandbox": ["@koishijs/plugin-sandbox@3.4.2", "https://registry.npmmirror.com/@koishijs/plugin-sandbox/-/plugin-sandbox-3.4.2.tgz", { "dependencies": { "@koishijs/console": "^5.30.7" }, "peerDependencies": { "@koishijs/plugin-console": "^5.30.7", "koishi": "^4.18.7" } }, "sha512-uD5k42g/l/N4ByzErykIWOuxcWMMjzTn2BDiitDkGm6Q9uPtrDnqnQ2e6eN6+w7R1j4a8D4jKJipkCu9CapeGQ=="],
 
     "@koishijs/plugin-server": ["@koishijs/plugin-server@3.2.9", "https://registry.npmmirror.com/@koishijs/plugin-server/-/plugin-server-3.2.9.tgz", { "dependencies": { "@cordisjs/plugin-server": "^0.2.9" }, "peerDependencies": { "koishi": "^4.18.11" } }, "sha512-LP7Y36Y73d1DjZ4U7rDwsb4/hSBhPIPMBSS3xt4gcmbe5VZLdFHJsRewbXdIzuiYjBN1v+Ft/h+ejrM7liVNLg=="],
 
@@ -1704,8 +1701,6 @@
     "@koishijs/plugin-insight/@koishijs/console": ["@koishijs/console@5.30.0", "https://registry.npmmirror.com/@koishijs/console/-/console-5.30.0.tgz", { "peerDependencies": { "koishi": "4.18.0" } }, "sha512-cDix6bz0wPcr5LakBzVOYtm4BpedO5/ZtDCFe/A7gvvYKAlfNbN6Vw+LevcPb8FerdrYryZKIaTE54d3NvpdBg=="],
 
     "@koishijs/plugin-logger/@koishijs/console": ["@koishijs/console@5.30.11", "https://registry.npmmirror.com/@koishijs/console/-/console-5.30.11.tgz", { "peerDependencies": { "koishi": "^4.18.9" } }, "sha512-F/NpSBmFUGcLTTwHLOt3OOaqMFD53aeoJL83Nwq4ZmudEpVQAA/uJusflvXadjf61HjHCu+DQArkPj0HGG7dhA=="],
-
-    "@koishijs/plugin-sandbox/@koishijs/console": ["@koishijs/console@5.30.11", "https://registry.npmmirror.com/@koishijs/console/-/console-5.30.11.tgz", { "peerDependencies": { "koishi": "^4.18.9" } }, "sha512-F/NpSBmFUGcLTTwHLOt3OOaqMFD53aeoJL83Nwq4ZmudEpVQAA/uJusflvXadjf61HjHCu+DQArkPj0HGG7dhA=="],
 
     "@koishijs/plugin-status/@koishijs/console": ["@koishijs/console@5.27.9", "https://registry.npmmirror.com/@koishijs/console/-/console-5.27.9.tgz", { "peerDependencies": { "koishi": "4.18.0" } }, "sha512-QMhwHpgD6UCYduERGbWmrGYm+JsoogMreusjTMPWNPFy37nFia3QU+ApT8TtzarHZkFrhEdTyY6Hz+iiEaJzCA=="],
 
