@@ -66,6 +66,10 @@ src/
 
 唯一 profile 为 `v5`。入口按 `--profile=v5`、`SILI_PROFILE=v5`、默认值的顺序读取，之后才加载 dotenv。NapCat 在配置了 `ONEBOT_SELFID` 的实例中用于旧账号绑定。
 
+## QQ 官方接口文档
+
+查官方 QQ bot 的接口、事件、错误码时，`git clone --depth 1` <https://github.com/koishi-shangxue-plugins/koishi-plugin-adapter-qq-crack-qqwiki> 后本地 grep。它每天从 bot.q.qq.com/wiki 爬一次存成 markdown，按中文目录组织（`服务端接口/`、`起步指南/`），比线上 wiki 好检索。官方源仓库 `tencent-connect/bot-docs` 停更于 2025-04，别用。
+
 ## Koishi 指令命名
 
 父指令一旦接受参数，`父 子` 的空格写法就会失效（koishi 解析到带参数的指令就不再向下找子指令），子指令只能用 `父.子` 调用。要挂子指令的父指令不要带参数；需要「指令名 + 参数」的用法时，父指令做成不带参数的命名空间（如 `mw`），参数指令用 `mw/wiki [title]` 挂在下面。现有的 `wiki`、`pixiv` 已踩此坑，为兼容用户习惯保持现状，新功能不要照抄。
