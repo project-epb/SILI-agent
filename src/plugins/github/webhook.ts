@@ -120,7 +120,7 @@ export function applyWebhook(ctx: Context, config: Config, deps: WebhookDeps): v
       rawBody,
       reqBody,
       deps,
-      { bodyMaxLength: config.bodyMaxLength ?? 500 },
+      { bodyMaxLength: config.bodyMaxLength ?? 500, pushMaxCommits: config.pushMaxCommits ?? 5 },
       botFilter
     )
     // Respond immediately (incl. 200) — never await broadcast, or a slow QQ send would blow
