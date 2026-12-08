@@ -16,6 +16,9 @@ export interface Config {
   replyColdTimeout?: number
   /** Max characters of an issue/PR/comment body before truncation. Default 500; 0 = no limit. */
   bodyMaxLength?: number
+  /** Max commits listed in a push message; the rest collapse into a count + compare link.
+   * Default 5; 0 = no limit. */
+  pushMaxCommits?: number
   /** Drop events triggered by automated senders (GitHub Apps / bot accounts). Default true. */
   filterBots?: boolean
   /** Sender logins to additionally treat as automated — for automations running under an
@@ -33,6 +36,8 @@ export type RepoConfig = Record<string, EventFilter>
 /** Options threaded into renderers (e.g. body truncation length). */
 export interface RenderOptions {
   bodyMaxLength: number
+  /** See Config.pushMaxCommits. Omitted = 5. */
+  pushMaxCommits?: number
 }
 
 /** Renders a parsed webhook payload into a chat message, or null to skip.

@@ -36,6 +36,7 @@ export default class PluginGitHub extends BasePlugin<Config> {
     replyTimeout: Schema.natural().role('ms').default(Time.hour),
     replyColdTimeout: Schema.natural().role('ms').default(Time.week),
     bodyMaxLength: Schema.natural().default(500),
+    pushMaxCommits: Schema.natural().default(5),
     filterBots: Schema.boolean().default(true),
     extraBotLogins: Schema.array(Schema.string()).default([]),
   })
