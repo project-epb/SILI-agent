@@ -8,7 +8,7 @@ vi.mock('koishi', () => ({
     source.replace(/[_-][a-z]/g, (str) => str.slice(1).toUpperCase()),
 }))
 
-import { filterTargets, SubscriptionStore } from '../subscribe'
+import { disabledEvents, filterTargets, setEventsEnabled, SubscriptionStore } from '../subscribe'
 
 describe('filterTargets', () => {
   it('includes a channel with empty meta (no filters)', () => {
@@ -52,5 +52,33 @@ describe('SubscriptionStore', () => {
   })
   it('unknown repo yields no targets', () => {
     expect(new SubscriptionStore().targets('nope/nope', 'push')).toEqual([])
+  })
+})
+
+describe('setEventsEnabled', () => {
+  const known = ['push', 'issue_comment', 'create']
+
+  it('turns events off under their camelized key, which filterTargets then drops', () => {
+    const { filter, unknown } = setEventsEnabled({}, ['push', 'issue_comment'], false, known)
+    expect(unknown).toEqual([])
+    expect(filter).toEqual({ push: false, issueComment: false })
+    expect(filterTargets({ 'qq:1': filter }, 'issue_comment', 'created')).toEqual([])
+    expect(filterTargets({ 'qq:1': filter }, 'create')).toEqual(['qq:1'])
+  })
+  it('turning an event back on removes its key instead of storing true', () => {
+    const { filter } = setEventsEnabled({ push: false, create: false }, ['push'], true, known)
+    expect(filter).toEqual({ create: false })
+  })
+  it('rejects unknown event names and leaves the filter unchanged', () => {
+    const original = { push: false }
+    const { filter, unknown } = setEventsEnabled(original, ['push', 'commits'], true, known)
+    expect(unknown).toEqual(['commits'])
+    expect(filter).toBe(original)
+  })
+  it('disabledEvents lists only whole-event switches, in known order', () => {
+    expect(disabledEvents({ create: false, push: false, issues: { opened: false } }, known)).toEqual([
+      'push',
+      'create',
+    ])
   })
 })

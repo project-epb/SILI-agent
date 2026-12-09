@@ -58,6 +58,16 @@ github.subscribe -l                 # 查看当前频道订阅了哪些仓库
 github.subscribe -d owner/repo      # 当前频道取消订阅，不影响其他频道
 ```
 
+不想在某个频道接收某些事件（比如 commit 推送太吵）时，按「频道 × 仓库」关掉它们：
+
+```
+github.filter owner/repo                       # 查看当前频道对该仓库关掉了哪些事件
+github.filter -x owner/repo push create delete # 不再推送这些事件
+github.filter -i owner/repo push               # 恢复推送
+```
+
+事件名即 webhook 事件名，见下方「支持的事件」。只影响当前频道，其他频道照常推送。
+
 > 两层概念不要混淆：`github.subscribe` 只管**当前频道**；`github.registry` 管**全局注册表**，所有频道共用。`github.registry -d` 会删除 webhook 并移除**所有频道**对该仓库的订阅，只想让本频道不再接收推送时用 `github.subscribe -d`。
 
 ## 引用回复交互
@@ -102,11 +112,12 @@ github.subscribe -d owner/repo      # 当前频道取消订阅，不影响其他
 | `github.authorize`（别名 `github.auth`） | 通过 OAuth 绑定 GitHub 账号                                                               |
 | `github`（别名 `gh`）                    | 显示 GitHub 相关指令的帮助                                                                |
 | `github.subscribe [repo]`                | **当前频道**订阅管理：`-l` 列出、`-a` 订阅、`-d` 取消订阅                                 |
+| `github.filter <repo> [...events]`       | **当前频道**对该仓库的事件过滤：无选项查看、`-x` 关闭、`-i` 恢复                          |
 | `github.registry [repo]`                 | **全局**注册表（webhook）管理：无参数列出已注册仓库、`-a` 注册、`-d` 删除并移除所有频道的订阅、`-s` 注册后顺带订阅当前频道 |
 | `github.issue <title> [body] -r <repo>`  | 新建一个 issue                                                                            |
 | `github.star <repo>`                     | star 一个仓库                                                                             |
 
-> `github.subscribe` 的 `-a` / `-d` 默认需要 authority 2。
+> `github.subscribe` 的 `-a` / `-d`、`github.filter` 的 `-x` / `-i` 默认需要 authority 2。
 
 ## 支持的事件
 

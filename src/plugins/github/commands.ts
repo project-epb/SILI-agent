@@ -1,7 +1,8 @@
 import { Context, Random } from 'koishi'
 import type { Config } from './types'
 import type { GitHubHttp } from './http'
-import type { SubscriptionStore } from './subscribe'
+import { renderers } from './events'
+import { disabledEvents, setEventsEnabled, type SubscriptionStore } from './subscribe'
 
 export const REPO_RE = /^[\w.-]+\/[\w.-]+$/
 
@@ -29,7 +30,23 @@ export const MSG = {
   listHeader: '当前频道订阅的仓库：',
   reposHeader: '全局注册表中的仓库（所有频道共用，不代表当前频道已订阅）：',
   repoDeleteFailed: '由于未知原因移除仓库失败。',
+  filterNotSubscribed: (n: string) => `当前频道没有订阅仓库 ${n}，请先用 github.subscribe -a 订阅。`,
+  filterEventsExpected: '请列出事件名，例如：github.filter -x owner/repo push create delete',
+  filterUnknown: (names: string[]) =>
+    `未知事件：${names.join('、')}。可选：${FILTERABLE_EVENTS.join('、')}`,
+  filterBoth: '-x 和 -i 不能同时使用。',
+  filterAll: (n: string) => `当前频道推送仓库 ${n} 的全部事件。`,
+  filterSome: (n: string, off: string[]) => `当前频道不推送仓库 ${n} 的这些事件：${off.join('、')}`,
 } as const
+
+/** Webhook event names that have a renderer, i.e. the ones a channel can switch off. */
+export const FILTERABLE_EVENTS: readonly string[] = Object.keys(renderers)
+
+/** Pure: the github.filter status reply for one repo. */
+export function resolveFilterReply(repo: string, filter: Record<string, unknown>): string {
+  const off = disabledEvents(filter as any, FILTERABLE_EVENTS)
+  return off.length ? MSG.filterSome(repo, off) : MSG.filterAll(repo)
+}
 
 /** Pure: the -l list reply. */
 export function resolveListReply(webhooks: Record<string, unknown> | undefined): string {
@@ -161,6 +178,31 @@ export function applyCommands(
         return MSG.subAddSucceeded
       }
       return s.execute('help github.subscribe')
+    })
+
+  ctx
+    .command('github.filter <name> [...events]', '设置当前频道对某个仓库不推送哪些事件（只影响本频道）')
+    .channelFields(['github'])
+    .option('exclude', '-x 不推送列出的事件', { authority: 2 })
+    .option('include', '-i 恢复推送列出的事件', { authority: 2 })
+    .action(async ({ session, options }, name, ...events) => {
+      const s = session!
+      if (!s.channel) return MSG.privateContext
+      if (!name) return MSG.repoExpected
+      if (!REPO_RE.test(name)) return MSG.repoInvalid
+      const repo = name.toLowerCase()
+      const webhooks = s.channel.github.webhooks
+      if (!(repo in webhooks)) return MSG.filterNotSubscribed(repo)
+      if (!options!.exclude && !options!.include) return resolveFilterReply(repo, webhooks[repo])
+      if (options!.exclude && options!.include) return MSG.filterBoth
+      if (!events.length) return MSG.filterEventsExpected
+
+      const result = setEventsEnabled(webhooks[repo], events, !!options!.include, FILTERABLE_EVENTS)
+      if (result.unknown.length) return MSG.filterUnknown(result.unknown)
+      webhooks[repo] = result.filter
+      await s.channel.$update()
+      store.subscribe(repo, s.cid, result.filter)
+      return resolveFilterReply(repo, result.filter)
     })
 
   applyRegistryCommand(ctx, config, http, store, repoStore)

@@ -22,6 +22,32 @@ export function filterTargets(
   })
 }
 
+/**
+ * Pure: turn whole events off (`enabled = false`) or back on in a channel's filter for one
+ * repo. `events` are webhook event names (`push`, `issue_comment` …); unknown names are
+ * returned untouched so the command can reject them before saving anything.
+ */
+export function setEventsEnabled(
+  filter: EventFilter,
+  events: string[],
+  enabled: boolean,
+  known: readonly string[]
+): { filter: EventFilter; unknown: string[] } {
+  const unknown = events.filter((e) => !known.includes(e))
+  if (unknown.length) return { filter, unknown }
+  const next: EventFilter = { ...filter }
+  for (const event of events) {
+    if (enabled) delete next[camelize(event)]
+    else next[camelize(event)] = false
+  }
+  return { filter: next, unknown }
+}
+
+/** Pure: webhook event names this filter turns off entirely, in `known` order. */
+export function disabledEvents(filter: EventFilter, known: readonly string[]): string[] {
+  return known.filter((e) => filter[camelize(e)] === false)
+}
+
 /** In-memory index: repo (lowercase full_name) -> { cid -> filter meta }. */
 export class SubscriptionStore {
   private map: Record<string, RepoConfig> = Object.create(null)
