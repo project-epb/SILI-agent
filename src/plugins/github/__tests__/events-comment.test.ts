@@ -31,6 +31,14 @@ describe('renderIssueComment', () => {
     expect(renderIssueComment({ ...base, action: 'deleted' }, opts))
       .toBe('alice deleted a comment on issue org/repo#5')
   })
+  it('names the editor, not the author, when someone else edits the comment', () => {
+    expect(renderIssueComment({ ...base, action: 'edited', sender: { login: 'bob' } }, opts))
+      .toBe('bob edited a comment by alice on issue org/repo#5\nlooks good')
+  })
+  it('names the deleter and the author when someone else deletes the comment', () => {
+    expect(renderIssueComment({ ...base, action: 'deleted', sender: { login: 'bob' } }, opts))
+      .toBe('bob deleted a comment by alice on issue org/repo#5')
+  })
   // Bot filtering is sender-based and lives in the webhook layer.
   it('renders a bot-authored comment — filtering is not the renderer’s job', () => {
     const p = { ...base, comment: { user: { login: 'renovate[bot]', type: 'Bot' }, body: 'x' } }

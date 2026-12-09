@@ -1,14 +1,23 @@
 import type { EventRenderer, RenderOptions } from '../types'
 import { cleanBody, issueName } from './util'
 
-/** Shared comment wrapper (message text only). Bot filtering happens in webhook.ts. */
+/**
+ * Shared comment wrapper (message text only). Bot filtering happens in webhook.ts.
+ *
+ * Edits and deletions name `sender`, not `comment.user`: maintainers edit other people's
+ * comments (e.g. ticking a task list), and `comment.user` is always the original author.
+ */
 function renderComment(payload: any, target: string, opts: RenderOptions): string | null {
   const { user, body } = payload.comment
-  if (payload.action === 'deleted') {
-    return `${payload.sender.login} deleted a comment on ${target}`
+  if (payload.action === 'created') {
+    return `${user.login} commented on ${target}\n${cleanBody(body, opts.bodyMaxLength)}`
   }
-  const operation = payload.action === 'created' ? 'commented' : 'edited a comment'
-  return `${user.login} ${operation} on ${target}\n${cleanBody(body, opts.bodyMaxLength)}`
+  const actor = payload.sender.login
+  const comment = actor === user.login ? 'a comment' : `a comment by ${user.login}`
+  if (payload.action === 'deleted') {
+    return `${actor} deleted ${comment} on ${target}`
+  }
+  return `${actor} edited ${comment} on ${target}\n${cleanBody(body, opts.bodyMaxLength)}`
 }
 
 export const renderCommitComment: EventRenderer = (payload, opts) => {
