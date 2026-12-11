@@ -102,7 +102,7 @@ describe('ToolRegistry', () => {
 })
 
 describe('isForbiddenAgentCommand', () => {
-  it.each(['chat', 'llm', 'llm.reset', 'llm.memory', 'llm.catalog', 'llm.providers'])(
+  it.each(['chat', 'llm', 'echo', 'llm.reset', 'llm.memory', 'llm.catalog', 'llm.providers'])(
     'forbids %s',
     (name) => {
       expect(isForbiddenAgentCommand(name)).toBe(true)
