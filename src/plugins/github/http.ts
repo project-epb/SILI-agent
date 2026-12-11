@@ -39,7 +39,8 @@ export class GitHubHttp {
     try {
       return await post()
     } catch (e: any) {
-      if (e?.response) throw e // real HTTP error: retrying won't help
+      // A real HTTP error or a refused grant: retrying won't help.
+      if (e?.response || e instanceof OAuthGrantError) throw e
       await new Promise((r) => setTimeout(r, RETRY_BACKOFF_MS)) // transient network failure
       return await post()
     }

@@ -61,6 +61,7 @@ describe('getTokens', () => {
     ctx.http.post.mockResolvedValue({ error: 'bad_refresh_token', error_description: 'expired' })
     const http = new GitHubHttp(ctx, config)
     await expect(http.getTokens({ refresh_token: 'rt0' })).rejects.toBeInstanceOf(OAuthGrantError)
+    expect(ctx.http.post).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the stored tokens when the refresh after a 401 is refused', async () => {
