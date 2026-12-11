@@ -62,7 +62,9 @@ export interface ExecuteKoishiCommandInput {
 const UNAVAILABLE_HERE =
   'This command is not available in this chat. Tell the user it is unavailable here; do not retry or try to work around it.'
 
-const FORBIDDEN_AGENT_COMMANDS = new Set(['chat', 'llm'])
+// `echo` looks like a way to post a message, but every command output the agent triggers is
+// captured into the tool result, so it only echoes back to the agent itself.
+const FORBIDDEN_AGENT_COMMANDS = new Set(['chat', 'llm', 'echo'])
 
 export function isForbiddenAgentCommand(name: string): boolean {
   if (FORBIDDEN_AGENT_COMMANDS.has(name)) return true
