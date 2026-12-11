@@ -11,6 +11,14 @@ const authHeaders = (token: string) => ({
 })
 
 /** ctx.http (Quester) wrapper for GitHub REST + OAuth. No octokit (Phase 3 decision A). */
+/** GitHub refused the code or refresh token. Its token endpoint says so with HTTP 200 and an
+ * `error` field, so this is the only signal: without it the caller stores `undefined` tokens. */
+export class OAuthGrantError extends Error {
+  constructor(public code: string, description?: string) {
+    super(description ? `${code}: ${description}` : code)
+  }
+}
+
 export class GitHubHttp {
   constructor(private ctx: Context, private config: Config) {}
 
@@ -21,14 +29,18 @@ export class GitHubHttp {
    * TLS/connect timeouts. A real HTTP error (bad code → 4xx) is not retried. */
   async getTokens(params: Record<string, any>): Promise<OAuthTokens> {
     const body = { client_id: this.config.appId, client_secret: this.config.appSecret, ...params }
-    const post = (): Promise<OAuthTokens> =>
-      this.ctx.http.post('https://github.com/login/oauth/access_token', body, {
+    const post = async (): Promise<OAuthTokens> => {
+      const res = await this.ctx.http.post('https://github.com/login/oauth/access_token', body, {
         headers: { accept: 'application/json' },
       })
+      if (res?.error) throw new OAuthGrantError(res.error, res.error_description)
+      return res
+    }
     try {
       return await post()
     } catch (e: any) {
-      if (e?.response) throw e // real HTTP error: retrying won't help
+      // A real HTTP error or a refused grant: retrying won't help.
+      if (e?.response || e instanceof OAuthGrantError) throw e
       await new Promise((r) => setTimeout(r, RETRY_BACKOFF_MS)) // transient network failure
       return await post()
     }

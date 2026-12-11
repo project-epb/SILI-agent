@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { GitHubHttp, type GitHubUser } from '../http'
+import { GitHubHttp, OAuthGrantError, type GitHubUser } from '../http'
 
 // Minimal fake koishi Context: only the surface GitHubHttp touches.
 function makeCtx(overrides: any = {}) {
@@ -54,6 +54,25 @@ describe('getTokens', () => {
     const http = new GitHubHttp(ctx, config)
     await expect(http.getTokens({ code: 'C' })).rejects.toMatchObject({ response: { status: 400 } })
     expect(ctx.http.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a refused grant that GitHub reports with HTTP 200 and an error field', async () => {
+    const ctx = makeCtx()
+    ctx.http.post.mockResolvedValue({ error: 'bad_refresh_token', error_description: 'expired' })
+    const http = new GitHubHttp(ctx, config)
+    await expect(http.getTokens({ refresh_token: 'rt0' })).rejects.toBeInstanceOf(OAuthGrantError)
+    expect(ctx.http.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the stored tokens when the refresh after a 401 is refused', async () => {
+    const ctx = makeCtx()
+    ctx.http.mockRejectedValueOnce({ response: { status: 401 } })
+    ctx.http.post.mockResolvedValue({ error: 'bad_refresh_token' })
+    const http = new GitHubHttp(ctx, config)
+    await expect(http.request(user(), 'GET', 'https://api.github.com/user')).rejects.toBeInstanceOf(
+      OAuthGrantError
+    )
+    expect(ctx.database.set).not.toHaveBeenCalled()
   })
 })
 

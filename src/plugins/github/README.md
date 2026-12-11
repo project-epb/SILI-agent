@@ -110,6 +110,7 @@ github.filter -i owner/repo push               # 恢复推送
 | 命令                                     | 说明                                                                                      |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------- |
 | `github.authorize`（别名 `github.auth`） | 通过 OAuth 绑定 GitHub 账号                                                               |
+| `github.whoami`                          | 查看自己绑定的 GitHub 账号（实时查询；agent 以此确认群友身份）                            |
 | `github`（别名 `gh`）                    | 显示 GitHub 相关指令的帮助                                                                |
 | `github.subscribe [repo]`                | **当前频道**订阅管理：`-l` 列出、`-a` 订阅、`-d` 取消订阅                                 |
 | `github.filter <repo> [...events]`       | **当前频道**对该仓库的事件过滤：无选项查看、`-x` 关闭、`-i` 恢复                          |

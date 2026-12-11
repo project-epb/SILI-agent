@@ -1,6 +1,6 @@
 import { Context, Random } from 'koishi'
 import type { Config } from './types'
-import type { GitHubHttp } from './http'
+import { OAuthGrantError, type GitHubHttp } from './http'
 import { renderers } from './events'
 import { disabledEvents, setEventsEnabled, type SubscriptionStore } from './subscribe'
 
@@ -14,6 +14,8 @@ export const MSG = {
   repoExpected: '请输入仓库名。',
   repoInvalid: '请输入正确的仓库名。',
   requireAuth: '要使用此功能，请先对机器人进行授权。',
+  whoamiUnbound: '还没有绑定 GitHub 账号。请本人发送 github.authorize 完成授权。',
+  whoamiRevoked: 'GitHub 授权已失效。请本人发送 github.authorize 重新授权。',
   reposEmpty: '全局注册表中没有仓库。',
   subAddUnchanged: (n: string) => `已经在当前频道订阅过仓库 ${n}。`,
   subAddSucceeded: '添加订阅成功！',
@@ -253,6 +255,34 @@ function applyIssueStarCommands(ctx: Context, http: GitHubHttp): void {
         return detail ? `star 失败：${detail}` : 'star 失败。'
       }
       return `已 star ${name}。`
+    })
+
+  ctx
+    .command('github.whoami', '查看自己绑定的 GitHub 账号', {
+      descriptionForAgents:
+        '返回发话人本人经 OAuth 授权绑定的 GitHub 账号（实时向 GitHub 查询）。这是群友 GitHub 身份唯一可信的来源：记录或 @ 某人的 GitHub 账号前，让他本人触发此指令；没绑定的只当自述，不写真 @。',
+    })
+    .userFields(['id', 'github'])
+    .action(async ({ session }) => {
+      const s = session!
+      // Do not hand out an authorize link here: in a group, whoever clicks it binds their
+      // GitHub account to the caller.
+      if (!s.user!.github?.accessToken) return MSG.whoamiUnbound
+      const user = { id: s.user!.id, github: s.user!.github }
+      let me: { login: string; html_url: string }
+      try {
+        me = await http.request(user, 'GET', 'https://api.github.com/user')
+      } catch (e: any) {
+        ctx.logger('github').warn(e)
+        // 401 after the refresh attempt, or a rejected refresh token: the grant is gone.
+        if (e instanceof OAuthGrantError || e?.response?.status === 401) return MSG.whoamiRevoked
+        const detail = describeHttpError(e)
+        return detail ? `查询 GitHub 账号失败：${detail}` : '查询 GitHub 账号失败。'
+      }
+      if (me.login !== s.user!.github.username) {
+        await ctx.database.set('user', { id: user.id }, { 'github.username': me.login })
+      }
+      return `已绑定 GitHub 账号：${me.login}（${me.html_url}）`
     })
 }
 
