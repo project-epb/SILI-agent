@@ -178,6 +178,27 @@ describe('renderCompactCatalog', () => {
     expect(out).not.toContain('猫贴纸')
   })
 
+  it('counts every nested subcommand of a top-level command', () => {
+    const leaf = (name: string): CommandCatalogEntry => ({
+      name,
+      description: '',
+      args: [],
+      options: [],
+      aliases: [],
+      children: [],
+    })
+    const out = renderCompactCatalog([
+      {
+        ...leaf('github'),
+        children: [{ ...leaf('github.a'), children: [leaf('github.a.b')] }, leaf('github.c')],
+      },
+      leaf('help'),
+    ])
+    const lines = out.split('\n').filter((l) => l.startsWith('- '))
+    expect(lines[0]).toContain('含 3 个子指令')
+    expect(lines[1]).not.toContain('子指令')
+  })
+
   it('substitutes a placeholder for missing description', () => {
     const out = renderCompactCatalog([
       {

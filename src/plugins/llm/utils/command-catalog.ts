@@ -188,10 +188,7 @@ export function renderCatalogEntryDetail(entry: CommandCatalogEntry): string {
     lines.push('')
     lines.push('## 子指令')
     lines.push('使用下列完整名称查询帮助或调用。')
-    for (const c of entry.children) {
-      const desc = c.description?.trim() || '(无描述)'
-      lines.push(`- \`${c.name}\` — ${desc}`)
-    }
+    for (const c of entry.children) lines.push(catalogLine(c))
   }
 
   return lines.join('\n')
@@ -205,15 +202,24 @@ export function renderCatalogEntryDetail(entry: CommandCatalogEntry): string {
  * command's details. Most commands are dead weight in casual chat, so this
  * keeps the system prompt small and the prompt cache cheap.
  */
+function countDescendants(entry: CommandCatalogEntry): number {
+  return entry.children.reduce((n, c) => n + 1 + countDescendants(c), 0)
+}
+
+/** One `- name — description` line; a command with subcommands says how many, or the agent
+ * takes the line for everything there is and never looks them up. */
+function catalogLine(entry: CommandCatalogEntry): string {
+  const desc = entry.description?.trim() || '(无描述)'
+  const sub = countDescendants(entry)
+  return `- \`${entry.name}\` — ${desc}${sub ? `（含 ${sub} 个子指令）` : ''}`
+}
+
 export function renderCompactCatalog(entries: CommandCatalogEntry[]): string {
   const header = '## 可用指令（概览）'
   if (!entries.length) {
     return header + '\n\n（暂无可用指令）'
   }
-  const lines = entries.map((e) => {
-    const desc = e.description?.trim() || '(无描述)'
-    return `- \`${e.name}\` — ${desc}`
-  })
+  const lines = entries.map(catalogLine)
   return header + '\n\n' + lines.join('\n')
 }
 
