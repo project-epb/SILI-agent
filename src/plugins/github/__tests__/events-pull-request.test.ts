@@ -15,9 +15,13 @@ describe('renderPullRequest', () => {
     expect(renderPullRequest({ ...base, action: 'opened' }, opts))
       .toBe('alice opened a pull request org/repo#12 (main ← feature)\nTitle: Add X\ndoes X')
   })
-  it('opened draft says drafted', () => {
-    expect(renderPullRequest({ ...base, action: 'opened', pull_request: { ...pr, draft: true } }, opts))
-      .toBe('alice drafted a pull request org/repo#12 (main ← feature)\nTitle: Add X\ndoes X')
+  it('drafts stay quiet: opened as draft, converted to draft, review requested on a draft', () => {
+    const draft = { ...pr, draft: true }
+    expect(renderPullRequest({ ...base, action: 'opened', pull_request: draft }, opts)).toBeNull()
+    expect(renderPullRequest({ ...base, action: 'converted_to_draft', pull_request: draft }, opts)).toBeNull()
+    expect(
+      renderPullRequest({ ...base, action: 'review_requested', pull_request: draft, requested_reviewer: { login: 'bob' } }, opts)
+    ).toBeNull()
   })
   it('closed unmerged', () => {
     expect(renderPullRequest({ ...base, action: 'closed' }, opts))
@@ -39,13 +43,9 @@ describe('renderPullRequest', () => {
     expect(renderPullRequest({ ...base, action: 'review_requested', requested_team: { name: 'core' } }, opts))
       .toBe('alice requested a review from team core on org/repo#12')
   })
-  it('converted_to_draft', () => {
-    expect(renderPullRequest({ ...base, action: 'converted_to_draft' }, opts))
-      .toBe('alice marked org/repo#12 as draft')
-  })
-  it('ready_for_review', () => {
+  it('ready_for_review announces the PR in full', () => {
     expect(renderPullRequest({ ...base, action: 'ready_for_review' }, opts))
-      .toBe('alice marked org/repo#12 as ready for review')
+      .toBe('alice marked org/repo#12 as ready for review (main ← feature)\nTitle: Add X\ndoes X')
   })
   // Bot filtering is sender-based and lives in the webhook layer: a human acting on a
   // bot-authored PR (merging a renovate PR) must still render.
