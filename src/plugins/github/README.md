@@ -35,6 +35,9 @@
 | `bodyMaxLength` | `number`      | `500`               | 消息中 issue / PR / 评论正文的截断长度，`0` 表示不截断     |
 | `filterBots`    | `boolean`     | `true`              | 屏蔽由自动程序触发的事件，见下方「屏蔽自动程序」           |
 | `extraBotLogins` | `string[]`   | `[]`                | 额外视为自动程序的账号 login                               |
+| `burstLimit`    | `number`      | `3`                 | 同一人在 `burstWindow` 内正常推送的条数，超出的折叠成摘要；0 = 不折叠 |
+| `burstWindow`   | `number` (ms) | `600000`            | 见下方「草稿与连发」                                       |
+| `burstQuiet`    | `number` (ms) | `120000`            | 发送者安静这么久后，发出攒下的摘要                         |
 
 > webhook 接收路由为 `<path>/webhook`，OAuth 回调路由为 `<path>/authorize`。
 
@@ -144,6 +147,12 @@ github.filter -i owner/repo push               # 恢复推送
 判据是**触发事件的人**，而非内容作者：人类合并 bot 提交的 PR、在 bot 开的 issue 下回复，这些消息**仍会推送**。
 
 被丢弃的投递会记一条 debug 日志（含事件名与 sender），排查「某条事件为什么没推」时可开 debug 级别查看。
+
+## 草稿与连发
+
+**草稿 PR 不推送**：以草稿打开、转回草稿、在草稿上请求评审都静默；作者标为 ready for review 时推一条完整通知（标题、正文、分支），相当于草稿的「打开」。
+
+**连发折叠**：同一人（对同一组频道）在 `burstWindow` 内的前 `burstLimit` 条照常推送；之后的先攒着，发送者安静 `burstQuiet` 后、最迟首条被攒起后 `burstWindow` 内，合成一条摘要发出，每个事件一行。摘要本身算一条，持续刷屏的人每停顿一次得到一条摘要。被折叠的事件不能引用回复（摘要不带快捷回复上下文）；计数只在内存里，重启时攒着的摘要会丢。
 
 ## 工作原理
 

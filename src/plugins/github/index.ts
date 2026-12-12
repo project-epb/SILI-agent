@@ -39,6 +39,9 @@ export default class PluginGitHub extends BasePlugin<Config> {
     pushMaxCommits: Schema.natural().default(5),
     filterBots: Schema.boolean().default(true),
     extraBotLogins: Schema.array(Schema.string()).default([]),
+    burstLimit: Schema.natural().default(3),
+    burstWindow: Schema.natural().role('ms').default(10 * Time.minute),
+    burstQuiet: Schema.natural().role('ms').default(2 * Time.minute),
   })
 
   private store = new SubscriptionStore()

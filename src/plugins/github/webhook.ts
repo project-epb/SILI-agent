@@ -5,6 +5,7 @@ import { renderers } from './events'
 import { buildActions, buildQuoteBody, type ActionMap } from './actions'
 import { DedupStore } from './dedup'
 import { isAutomatedSender } from './bot-filter'
+import { BurstFolder } from './burst'
 import type { Config, RenderOptions } from './types'
 
 const UNPARSED_BODY = Symbol.for('unparsedBody')
@@ -32,6 +33,8 @@ export interface WebhookResult {
   filtered?: 'bot'
   /** The dropped sender's login, so the debug log can name it. */
   filteredSender?: string
+  /** Who triggered the event, for folding bursts. */
+  sender?: string
 }
 
 /** Sender-based delivery filter. Disabled by default here; `applyWebhook` injects the config. */
@@ -100,6 +103,7 @@ export async function handleWebhook(
     message: typeof message === 'string' ? escapeMarkup(message) : message,
     actions: buildActions(event, payload),
     quoteBody: buildQuoteBody(event, payload, renderOptions),
+    sender: payload.sender?.login,
   }
 }
 
@@ -112,6 +116,17 @@ export function applyWebhook(ctx: Context, config: Config, deps: WebhookDeps): v
     enabled: config.filterBots ?? true,
     extraLogins: config.extraBotLogins ?? [],
   }
+  const burst = new BurstFolder(
+    {
+      limit: config.burstLimit ?? 3,
+      window: config.burstWindow ?? 10 * 60 * 1000,
+      quiet: config.burstQuiet ?? 2 * 60 * 1000,
+    },
+    (fn, ms) => ctx.setTimeout(fn, ms),
+    (targets, digest) => {
+      ctx.broadcast(targets, prefix + digest).catch((e) => logger.warn(e))
+    }
+  )
   ctx.server.post((config.path ?? '/github') + '/webhook', async (koa) => {
     const reqBody = koa.request.body as any
     const rawBody = reqBody?.[UNPARSED_BODY] as string | undefined
@@ -137,6 +152,14 @@ export function applyWebhook(ctx: Context, config: Config, deps: WebhookDeps): v
     if (result.status !== 200 || !result.targets?.length || result.message == null) return
     const deliveryId = String(koa.headers['x-github-delivery'] ?? '')
     if (!dedup.firstSeen(deliveryId)) return // duplicate delivery (GitHub retry): already 200, skip
+    // A held message goes out later inside a digest, without quick-reply context of its own.
+    if (
+      result.sender &&
+      typeof result.message === 'string' &&
+      burst.offer(result.sender, result.targets, result.message) === 'held'
+    ) {
+      return
+    }
     const content =
       typeof result.message === 'string' ? prefix + result.message : [prefix, result.message]
     // fire-and-forget: 200 already sent; broadcast + record history run async.

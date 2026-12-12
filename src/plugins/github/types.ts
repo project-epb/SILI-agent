@@ -24,6 +24,13 @@ export interface Config {
   /** Sender logins to additionally treat as automated — for automations running under an
    * ordinary user account, which GitHub reports as `type: 'User'`. */
   extraBotLogins?: string[]
+  /** Pushes one sender gets within `burstWindow` before the rest fold into a digest. Default 3;
+   * 0 = never fold. */
+  burstLimit?: number
+  /** Default 10min. */
+  burstWindow?: number
+  /** How long a sender must go quiet before their held digest goes out. Default 2min. */
+  burstQuiet?: number
 }
 
 /** Per-channel event filter meta, keyed by camelized event name.
