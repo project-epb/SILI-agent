@@ -31,6 +31,10 @@ export interface Config {
   burstWindow?: number
   /** How long a sender must go quiet before their held digest goes out. Default 2min. */
   burstQuiet?: number
+  /** Stars go out as a per-repo digest once nobody has starred for this long. Default 10min. */
+  starQuiet?: number
+  /** …and no later than this after the first. Default 1h. */
+  starWindow?: number
 }
 
 /** Per-channel event filter meta, keyed by camelized event name.

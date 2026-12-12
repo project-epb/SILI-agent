@@ -21,6 +21,8 @@ export const renderMilestone: EventRenderer = (payload) => {
   return `${sender.login} ${action} milestone ${milestone.title} for ${repository.full_name}`
 }
 
+/** Not used for pushing: the webhook collects stars into a digest (stars.ts). Kept so `star`
+ * stays a filterable event name. */
 export const renderStar: EventRenderer = (payload) => {
   if (payload.action !== 'created') return null
   const { repository, sender } = payload

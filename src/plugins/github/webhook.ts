@@ -5,6 +5,7 @@ import { renderers } from './events'
 import { buildActions, buildQuoteBody, type ActionMap } from './actions'
 import { DedupStore } from './dedup'
 import { isAutomatedSender } from './bot-filter'
+import { StarDigest, type StarEvent } from './stars'
 import { BurstFolder } from './burst'
 import type { Config, RenderOptions } from './types'
 
@@ -35,6 +36,8 @@ export interface WebhookResult {
   filteredSender?: string
   /** Who triggered the event, for folding bursts. */
   sender?: string
+  /** A star or unstar: never pushed on its own, collected into a per-repo digest. */
+  star?: StarEvent
 }
 
 /** Sender-based delivery filter. Disabled by default here; `applyWebhook` injects the config. */
@@ -89,6 +92,16 @@ export async function handleWebhook(
     return { status: 200, filtered: 'bot', filteredSender: payload.sender?.login }
   }
   const targets = deps.targets(repo, event, payload.action)
+  if (event === 'star') {
+    if (!targets.length) return { status: 200 }
+    const star = {
+      repo: payload.repository.full_name,
+      login: String(payload.sender?.login ?? ''),
+      action: String(payload.action ?? ''),
+      total: Number(payload.repository.stargazers_count ?? 0),
+    }
+    return { status: 200, targets, star }
+  }
   const render = renderers[event]
   const message = render ? render(payload, renderOptions) : null
   if (!targets.length || message == null) return { status: 200 }
@@ -127,6 +140,17 @@ export function applyWebhook(ctx: Context, config: Config, deps: WebhookDeps): v
       ctx.broadcast(targets, prefix + digest).catch((e) => logger.warn(e))
     }
   )
+  const stars = new StarDigest(
+    {
+      quiet: config.starQuiet ?? 10 * 60 * 1000,
+      window: config.starWindow ?? 60 * 60 * 1000,
+      memory: 24 * 60 * 60 * 1000,
+    },
+    (fn, ms) => ctx.setTimeout(fn, ms),
+    (targets, digest) => {
+      ctx.broadcast(targets, prefix + escapeMarkup(digest)).catch((e) => logger.warn(e))
+    }
+  )
   ctx.server.post((config.path ?? '/github') + '/webhook', async (koa) => {
     const reqBody = koa.request.body as any
     const rawBody = reqBody?.[UNPARSED_BODY] as string | undefined
@@ -149,9 +173,14 @@ export function applyWebhook(ctx: Context, config: Config, deps: WebhookDeps): v
         result.filteredSender ?? '(unknown)'
       )
     }
-    if (result.status !== 200 || !result.targets?.length || result.message == null) return
+    if (result.status !== 200 || !result.targets?.length) return
+    if (result.message == null && !result.star) return
     const deliveryId = String(koa.headers['x-github-delivery'] ?? '')
     if (!dedup.firstSeen(deliveryId)) return // duplicate delivery (GitHub retry): already 200, skip
+    if (result.star) {
+      stars.offer(result.targets, result.star)
+      return
+    }
     // A held message goes out later inside a digest, without quick-reply context of its own.
     if (
       result.sender &&
