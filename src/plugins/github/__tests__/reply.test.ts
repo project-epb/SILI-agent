@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('koishi', () => ({ Context: class {}, Random: { id: () => 'stub' } }))
-import { parseReplyCommand, formatHelp, buildQuotedComment, INDICATOR, ReplyHandler } from '../reply'
+import { parseReplyCommand, formatHelp, buildQuotedComment, INDICATOR, ReplyHandler, addressesSomeoneElse } from '../reply'
 import { buildQuoteBody } from '../actions'
 
 describe('parseReplyCommand', () => {
@@ -170,5 +170,20 @@ describe('ReplyHandler', () => {
     const handler = new ReplyHandler(ctx, { request } as any, user, '好', 'q', '')
     const out = await handler.reply('https://api/x')
     expect(out).toContain('HTTP 422: Unprocessable')
+  })
+})
+
+describe('addressesSomeoneElse', () => {
+  const text = (content: string) => ({ type: 'text', attrs: { content } })
+  const at = (id: string) => ({ type: 'at', attrs: { id } })
+  it('is true when the reply opens with an @ of another user or bot', () => {
+    expect(addressesSomeoneElse([at('claude'), text(' 审核一下这个pr')], 'sili')).toBe(true)
+    expect(addressesSomeoneElse([text('  '), at('claude'), text(' hi')], 'sili')).toBe(true)
+  })
+  it('is false for plain text, an @ of the bot itself, or a mention later in the text', () => {
+    expect(addressesSomeoneElse([text('LGTM')], 'sili')).toBe(false)
+    expect(addressesSomeoneElse([at('sili'), text(' LGTM')], 'sili')).toBe(false)
+    expect(addressesSomeoneElse([text('同意 '), at('claude')], 'sili')).toBe(false)
+    expect(addressesSomeoneElse([], 'sili')).toBe(false)
   })
 })

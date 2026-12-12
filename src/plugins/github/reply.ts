@@ -8,6 +8,17 @@ import { describeHttpError } from './commands'
  * (events/util.ts) cuts at this marker so a rebroadcast bot comment drops the footer. */
 export const INDICATOR = '<!-- BOT-MESSAGE-FOOTER -->'
 
+/** Pure: whether a quote-reply opens by @-ing someone other than the bot. Such a message talks to
+ * that person (or bot) and only quotes the push for context: it must not become a GitHub comment.
+ * `elements` is the parsed message after koishi stripped a leading @ of the bot itself. */
+export function addressesSomeoneElse(
+  elements: { type: string; attrs: Record<string, any> }[],
+  selfId: string
+): boolean {
+  const first = elements.find((el) => el.type !== 'text' || String(el.attrs.content ?? '').trim())
+  return first?.type === 'at' && String(first.attrs.id) !== String(selfId)
+}
+
 /** Pure: parse a quote-reply body into an action name + message. '.' is hard-coded
  * (NOT the bot command prefix) so the reply middleware bypasses the command system. */
 export function parseReplyCommand(body: string): { name: string; message: string; quoted: boolean } {

@@ -1,4 +1,4 @@
-import { Context, Schema, Time } from 'koishi'
+import { Context, Schema, Time, h } from 'koishi'
 
 import BasePlugin from '~/_boilerplate'
 
@@ -7,7 +7,7 @@ import { HISTORY_TABLE, HistoryStore } from './history'
 import { GitHubHttp } from './http'
 import { applyOAuth } from './oauth'
 import { migrateRepoRename } from './rename'
-import { ReplyHandler, formatHelp, parseReplyCommand } from './reply'
+import { ReplyHandler, addressesSomeoneElse, formatHelp, parseReplyCommand } from './reply'
 import { SubscriptionStore } from './subscribe'
 import type { Config as GitHubConfig } from './types'
 import { applyWebhook } from './webhook'
@@ -149,7 +149,15 @@ export default class PluginGitHub extends BasePlugin<Config> {
         (await ctx.channelMessageHistory?.findQuote(session))?.messageId ?? session.quote.id
       const entry = await history.fetch(quoteId)
       if (!entry) return next()
-      const body = session.stripped.content.trim()
+      const elements = h.parse(session.stripped.content)
+      if (addressesSomeoneElse(elements, session.selfId)) return next()
+      // Text unescaped (`a < b`, not `a &lt; b`); a mention elsewhere in the text would otherwise
+      // reach GitHub as a raw `<at id=…/>` tag.
+      const body = h
+        .transform(elements, { at: ({ name }) => (name ? `@${name}` : '') })
+        .map((el) => (el.type === 'text' ? el.attrs.content : el.toString()))
+        .join('')
+        .trim()
       if (!body) return next() // empty reply (bare @bot / whitespace) — don't post an empty comment
       const { name, message, quoted } = parseReplyCommand(body)
       // Mark handled the moment we take over: our actions hit the GitHub API via ctx.http
