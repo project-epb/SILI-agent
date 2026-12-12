@@ -42,6 +42,8 @@ export default class PluginGitHub extends BasePlugin<Config> {
     burstLimit: Schema.natural().default(3),
     burstWindow: Schema.natural().role('ms').default(10 * Time.minute),
     burstQuiet: Schema.natural().role('ms').default(2 * Time.minute),
+    starQuiet: Schema.natural().role('ms').default(10 * Time.minute),
+    starWindow: Schema.natural().role('ms').default(Time.hour),
   })
 
   private store = new SubscriptionStore()

@@ -38,6 +38,8 @@
 | `burstLimit`    | `number`      | `3`                 | 同一人在 `burstWindow` 内正常推送的条数，超出的折叠成摘要；0 = 不折叠 |
 | `burstWindow`   | `number` (ms) | `600000`            | 见下方「草稿与连发」                                       |
 | `burstQuiet`    | `number` (ms) | `120000`            | 发送者安静这么久后，发出攒下的摘要                         |
+| `starQuiet`     | `number` (ms) | `600000`            | 没人再点 star 这么久后，发出该仓库的 star 汇总             |
+| `starWindow`    | `number` (ms) | `3600000`           | 汇总最迟在第一个 star 之后多久发出                         |
 
 > webhook 接收路由为 `<path>/webhook`，OAuth 回调路由为 `<path>/authorize`。
 
@@ -153,6 +155,8 @@ github.filter -i owner/repo push               # 恢复推送
 **草稿 PR 不推送**：以草稿打开、转回草稿、在草稿上请求评审都静默；作者标为 ready for review 时推一条完整通知（标题、正文、分支），相当于草稿的「打开」。
 
 **连发折叠**：同一人（对同一组频道）在 `burstWindow` 内的前 `burstLimit` 条照常推送；之后的先攒着，发送者安静 `burstQuiet` 后、最迟首条被攒起后 `burstWindow` 内，合成一条摘要发出，每个事件一行。摘要本身算一条，持续刷屏的人每停顿一次得到一条摘要。被折叠的事件不能引用回复（摘要不带快捷回复上下文）；计数只在内存里，重启时攒着的摘要会丢。
+
+**star 汇总**：star 从不单条推送。按仓库攒起来，没人再点 `starQuiet` 后（最迟首个之后 `starWindow`）发一条 `org/repo +3 stars: alice, bob, carol (total 45 stargazers)`。发出前取消 star 的人会从名单里划掉；同一人同一仓库 24 小时内只播报一次，反复点 star / 取消刷不了屏。
 
 ## 工作原理
 
