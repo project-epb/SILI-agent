@@ -2,7 +2,7 @@
  * @name FallbackHandler
  * @desc 内部插件，用于处理未匹配到任何指令的消息
  */
-import { Context, sleep } from 'koishi'
+import { Context, Session, sleep } from 'koishi'
 
 import BasePlugin from '~/_boilerplate'
 
@@ -54,15 +54,17 @@ export default class FallbackHandler extends BasePlugin<ResolvedConfig> {
 
     if (!config.enabled) return
 
-    // 框架层双保险：command/before-execute 和 satori 的 before-send 事件
-    // 都不受 instance property 被 delete 的影响，比单纯 patch session 方法
-    // 更稳。dialogue 的 MessageBuffer 在 end() 时会 `delete session.send`，
-    // 会把本插件挂上去的 instance patch 也一并清掉；而事件 hook 不会丢。
+    // 指令和发送都靠事件标记，不靠 patch session 方法：session.send 是服务
+    // 访问器，实例上的覆盖不生效。
+    //
+    // before-send 的第一个参数是适配器为这次发送新建的 session，标记它没有
+    // 任何作用；触发这次发送的用户消息在 options.session 里。
     ctx.before('command/execute', (argv) => {
       if (argv.session) argv.session._handled = true
     })
-    ctx.before('send', (session) => {
-      session._handled = true
+    ctx.before('send', (_outgoing, options) => {
+      const source = options?.session as Session | undefined
+      if (source) source._handled = true
     })
 
     // 用 `prepend = true` 把这条 middleware 钉在队首：pre-next 最先进入，
@@ -81,11 +83,6 @@ export default class FallbackHandler extends BasePlugin<ResolvedConfig> {
       session.execute = async (...args) => {
         session._handled = true
         return _sessionExecute(...args)
-      }
-      const _sessionSend: typeof session.send = session.send.bind(session)
-      session.send = async (...args) => {
-        session._handled = true
-        return _sessionSend(...args)
       }
 
       const result = await next()
