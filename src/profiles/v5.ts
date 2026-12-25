@@ -56,7 +56,6 @@ import PluginHljs from '~/hljs'
 import { PluginHomo } from '~/homo'
 import PluginLinux from '~/linux'
 import PluginLLM from '~/llm'
-import PluginMarkdown from '~/md'
 import PluginMediawiki from '~/mediawiki'
 import PluginMinecraft from '~/minecraft'
 import PluginPing from '~/ping'
@@ -383,7 +382,6 @@ function install(app: App) {
   // SILI Core
   served.plugin(function PluginCollectionSILICore(ctx) {
     ctx.plugin(PluginHljs)
-    ctx.plugin(PluginMarkdown)
     ctx.plugin(PluginMinecraft)
     // 服务等级 100（见 PluginFeature 配置），按群用 `feature -e novelai` 打开
     installNovelAI(ctx)
