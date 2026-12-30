@@ -44,3 +44,19 @@ export function clampThinkingBudget(
   if (headroom <= 0) return 0
   return Math.max(0, Math.min(budget, headroom))
 }
+
+/**
+ * The thinking budget as a Responses `reasoning.effort`. DeepSeek knows these
+ * four levels only, and thinks at `high` when none is sent, so "off" has to
+ * be said out loud. Undefined when the caller has no opinion.
+ */
+export function reasoningEffort(
+  features: { enableThinking?: boolean; thinkingBudget?: number } | undefined
+): 'none' | 'low' | 'high' | 'max' | undefined {
+  if (features?.enableThinking === undefined) return undefined
+  if (!features.enableThinking) return 'none'
+  const budget = features.thinkingBudget ?? 0
+  if (budget <= 1024) return 'low'
+  // Above `high`, even after clampThinkingBudget has taken some off.
+  return budget > 8192 ? 'max' : 'high'
+}

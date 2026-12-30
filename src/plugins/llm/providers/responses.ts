@@ -10,6 +10,7 @@ import {
 } from './_base'
 import { IMAGE_EXPIRED_NOTE, IMAGE_UNSEEN_NOTE, dataUrl, splitImages } from './images'
 import type { ProviderFiles } from '../services/provider-files'
+import { reasoningEffort } from '../utils/thinking'
 
 type InputItem = Record<string, any>
 
@@ -113,7 +114,8 @@ export class ResponsesProvider extends LLMProviderBase {
       }))
       if (options.toolChoice && options.toolChoice !== 'auto') body.tool_choice = options.toolChoice
     }
-    if (features?.enableThinking) body.reasoning = { effort: 'high' }
+    const effort = reasoningEffort(features)
+    if (effort) body.reasoning = { effort }
 
     const stream: AsyncIterable<any> = (await this.client.responses.create(body as any, {
       timeout: 90 * 1000,

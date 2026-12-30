@@ -1,5 +1,10 @@
-import { describe, it, expect } from 'vitest'
-import { clampThinkingBudget, resolveThinkingLevel } from '../utils/thinking'
+import { describe, expect, it } from 'vitest'
+
+import {
+  clampThinkingBudget,
+  reasoningEffort,
+  resolveThinkingLevel,
+} from '../utils/thinking'
 
 describe('resolveThinkingLevel', () => {
   it('defaults to low when undefined', () => {
@@ -73,5 +78,25 @@ describe('clampThinkingBudget', () => {
 
   it('floors a negative budget to 0', () => {
     expect(clampThinkingBudget(-100, 4096)).toBe(0)
+  })
+})
+
+describe('reasoningEffort', () => {
+  it.each([
+    [undefined, 'low'],
+    ['low', 'low'],
+    ['medium', 'high'],
+    ['high', 'high'],
+    ['max', 'max'],
+    ['off', 'none'],
+  ])('sends --think %s as %s', (level, effort) => {
+    const f = resolveThinkingLevel(level)
+    const thinkingBudget = clampThinkingBudget(f.thinkingBudget, 16384)
+    expect(reasoningEffort({ ...f, thinkingBudget })).toBe(effort)
+  })
+
+  it('leaves it to the provider when nothing was asked', () => {
+    expect(reasoningEffort(undefined)).toBeUndefined()
+    expect(reasoningEffort({})).toBeUndefined()
   })
 })
