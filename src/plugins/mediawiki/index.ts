@@ -298,7 +298,7 @@ export default class PluginMediawiki extends BasePlugin<Config> {
                   getUrl(mwApi, {
                     title: pagetitle,
                   }) + pageAnchor
-                )} (${missing ? '不存在的' : ''}特殊页面)`
+                )}（${missing ? '💔不存在的' : ''}特殊页面）`
               )
             }
             // 不存在页面
@@ -332,7 +332,7 @@ export default class PluginMediawiki extends BasePlugin<Config> {
 
             const url = item.url + pageAnchor
             return qq
-              ? markdownLink(`跨 Wiki：${item.title}`, url)
+              ? markdownLink(`跨 wiki：${item.title}`, url)
               : `跨wiki链接：\n${url}`
           }) || []
 
