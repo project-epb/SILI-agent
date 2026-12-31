@@ -229,6 +229,8 @@ export default class PluginMediawiki extends BasePlugin<Config> {
             const renderText = qq ? markdownText : (text: string) => text
             const renderLink = (url: string) =>
               qq ? markdownLink('打开页面', url) : url
+            // Keep the annotation outside auto-linked plain text URLs.
+            const pageNote = (text: string) => `${qq ? '' : ' '}（${text}）`
             let pageRedirect = redirects?.find(({ to }) => to === page.title)
             let pageAnchor = findAnchor(page.title)
 
@@ -298,13 +300,13 @@ export default class PluginMediawiki extends BasePlugin<Config> {
                   getUrl(mwApi, {
                     title: pagetitle,
                   }) + pageAnchor
-                )}（${missing ? '💔不存在的' : ''}特殊页面）`
+                )}${pageNote(missing ? '💔不存在的特殊页面' : '特殊页面')}`
               )
             }
             // 不存在页面
             else if (missing !== undefined) {
               if (!options?.search) {
-                msg.push(`${renderLink(editurl)} (💔页面不存在)`)
+                msg.push(`${renderLink(editurl)}${pageNote('💔页面不存在')}`)
               } else {
                 msg.push(`${renderLink(editurl)}\n💡页面不存在，即将搜索wiki……`)
               }
