@@ -14,8 +14,8 @@ export interface RepeatState {
   interruptTriggered: boolean
   /**
    * 这条 content 命中了 plugin 内置语料（如 interruptTexts 中的静态字符串）。
-   * 遇到这种 state 既不跟读也不打断——挡掉用户故意模仿 bot 打断语
-   * 想骗 bot 接话的情况。
+   * 跟读决策时遇到这种 state 直接跳过 send——挡掉用户故意模仿 bot 打断语
+   * 想骗跟读的情况。打断/质询不受影响（只挡跟读）。
    * 在 makeState() 时算一次，避免每条消息重复查 Set。
    */
   matchedBuiltinText: boolean
@@ -31,18 +31,18 @@ export type RepeatTextEntry =
 export interface Config {
   /** 第几条同内容开始有概率跟读，最小 3。默认 4 */
   repeatStartAt?: number
-  /** 没跟读时，第几条同内容开始有概率打断，最小 = repeatStartAt + 1。默认 6 */
+  /** 跟读后第几条同内容开始有概率打断，最小 = repeatStartAt + 1。默认 10 */
   interruptStartAt?: number
 
-  /** 跟读起始概率。默认 0.3 */
+  /** 跟读起始概率。默认 0.5 */
   repeatInitialProb?: number
   /** 跟读概率每多 1 条递增量（封顶 1.0）。默认 0.2 */
   repeatStepProb?: number
-  /** 打断起始概率。默认 0.2 */
+  /** 打断起始概率。默认 0.1 */
   interruptInitialProb?: number
-  /** 打断概率每多 1 条递增量（封顶 1.0）。默认 0.2 */
+  /** 打断概率每多 1 条递增量（封顶 1.0）。默认 0.1 */
   interruptStepProb?: number
-  /** 跟读链被打断时质询打断者的概率（单点）。默认 0.4 */
+  /** 跟读链被打断时质询打断者的概率（单点）。默认 0.7 */
   queryProb?: number
 
   /** Escape hatch：完全自定义跟读概率，覆盖 *InitialProb / *StepProb */
@@ -77,12 +77,13 @@ type ResolvedConfig = Config & {
 
 const DEFAULTS = {
   repeatStartAt: 4,
-  interruptStartAt: 6,
-  repeatInitialProb: 0.3,
+  // 离跟读要足够远：跟读最晚在第 7 条必中，紧接着就打断会显得自相矛盾
+  interruptStartAt: 10,
+  repeatInitialProb: 0.5,
   repeatStepProb: 0.2,
-  interruptInitialProb: 0.2,
-  interruptStepProb: 0.2,
-  queryProb: 0.4,
+  interruptInitialProb: 0.1,
+  interruptStepProb: 0.1,
+  queryProb: 0.7,
 }
 
 export default class PluginRepeater extends BasePlugin<ResolvedConfig> {
@@ -166,13 +167,13 @@ export default class PluginRepeater extends BasePlugin<ResolvedConfig> {
   }
 
   /**
-   * 主状态机：每段复读链 bot 只站一边，要么跟读，要么打断，不会两样都做。
+   * 主状态机：每段复读链最多触发一次跟读、一次打断、一次质询。
    *
-   * - 同内容累计 → 守卫 times>=3 → 还没表态时，先尝试打断，再尝试跟读
-   * - 表态后保留状态直到内容变化：删掉会让同一段复读重新累计，
-   *   bot 就会在打断之后又跟读
-   * - 内容变化 → 跟读过则按概率质询打断者；无论命中都消费机会，
+   * - 同内容累计 → 守卫 times>=3 → !R 时尝试跟读，R&&!I 时尝试打断
+   * - 内容变化 → R&&!I 时按概率质询打断者；无论命中都消费机会，
    *   并用本条作为新链开端（保证"每段最多一次质询"）
+   * - 跟读不清状态（链继续，等打断或被外部内容打断）
+   * - 打断后保留状态直到内容变化：删掉会让同一段复读重新累计，bot 又去跟读
    */
   private handleRepeatChain(): void {
     this.ctx.middleware(async (session, next) => {
@@ -203,8 +204,8 @@ export default class PluginRepeater extends BasePlugin<ResolvedConfig> {
 
     // 内容变化 = 当前发言者打破了之前的复读链
     if (state.content !== content) {
-      if (state.repeatTriggered) {
-        // 之前 bot 跟读过 → 概率质询打断者；无论命中都消费机会
+      if (state.repeatTriggered && !state.interruptTriggered) {
+        // 之前 bot 跟读过，且自己没喊停 → 概率质询打断者；无论命中都消费机会
         const prob = this.queryProbAt(state, session)
         if (Math.random() < prob) {
           const msg = this.pickText(this.config.queryTexts, state, session)
@@ -223,31 +224,30 @@ export default class PluginRepeater extends BasePlugin<ResolvedConfig> {
     // 守卫：≥3 次同内容才算复读
     if (state.times < 3) return
 
-    // 本段已经表过态（跟读或打断），不再改口
-    if (state.repeatTriggered || state.interruptTriggered) return
-
-    // 守卫：state.content 是 bot 打断/质询语料 → 不接话。state 自身仍然累计，
-    // 下一条不同内容来时正常重建 state。
-    if (state.matchedBuiltinText) return
-
-    // 打断先于跟读判定：此时跟读概率已经很高，放在后面几乎轮不到打断
-    if (
-      state.times >= this.config.interruptStartAt &&
-      Math.random() < this.interruptProbAt(state)
-    ) {
-      state.interruptTriggered = true
-      const msg = this.pickText(this.config.interruptTexts, state, session)
-      if (msg) await session.send(msg)
+    // 跟读
+    if (!state.repeatTriggered && state.times >= this.config.repeatStartAt) {
+      // 守卫：state.content 是 bot 打断/质询语料 → 不跟读，避免被
+      // 用户故意模仿 bot 说话骗跟读。state 自身仍然累计，下一条
+      // 不同内容来时正常重建 state。
+      if (state.matchedBuiltinText) return
+      if (Math.random() < this.repeatProbAt(state)) {
+        state.repeatTriggered = true
+        await session.send(state.content)
+      }
       return
     }
 
-    // 跟读
+    // 打断（必须先跟读过；每段最多一次）
     if (
-      state.times >= this.config.repeatStartAt &&
-      Math.random() < this.repeatProbAt(state)
+      state.repeatTriggered &&
+      !state.interruptTriggered &&
+      state.times >= this.config.interruptStartAt
     ) {
-      state.repeatTriggered = true
-      await session.send(state.content)
+      if (Math.random() < this.interruptProbAt(state)) {
+        state.interruptTriggered = true
+        const msg = this.pickText(this.config.interruptTexts, state, session)
+        if (msg) await session.send(msg)
+      }
     }
   }
 }

@@ -198,7 +198,7 @@ describe('PluginRepeater', () => {
         ['草', 'B'],
         ['草', 'C'],
         ['草', 'D'], // 跟读
-        ['草', 'E'], // times=5, 还没到 interruptStartAt(6)
+        ['草', 'E'], // times=5，还没到 interruptStartAt
       ])
       expect(sent).toEqual(['草'])
     })
@@ -208,35 +208,37 @@ describe('PluginRepeater', () => {
     const chain = (length: number): Array<[string, string]> =>
       Array.from({ length }, (_, i) => ['草', `U${i}`])
 
-    it('跟读过的复读链不再打断', async () => {
-      const { mw } = setup({ interruptTexts: ['STOP'] })
-      expect(await runChain(mw, chain(12))).toEqual(['草'])
-    })
-
-    it('没跟读时，times>=interruptStartAt 命中 → 打断', async () => {
-      const { mw } = setup({
-        interruptTexts: ['STOP'],
-        computeRepeatProb: () => 0,
-      })
-      expect(await runChain(mw, chain(5))).toEqual([])
+    it('跟读后 times>=interruptStartAt 命中 → 发打断语', async () => {
+      const { mw } = setup({ interruptTexts: ['STOP'], interruptStartAt: 8 })
+      expect(await runChain(mw, chain(7))).toEqual(['草'])
       expect(await runChain(mw, chain(1))).toEqual(['STOP'])
     })
 
-    it('打断后同一段复读继续，也不再跟读或打断', async () => {
-      const { mw } = setup({
-        interruptTexts: ['STOP'],
-        computeRepeatProb: (state) => (state.times >= 6 ? 1 : 0),
-      })
-      expect(await runChain(mw, chain(16))).toEqual(['STOP'])
+    it('打断后同一段复读继续，不再跟读或打断', async () => {
+      const { mw } = setup({ interruptTexts: ['STOP'], interruptStartAt: 8 })
+      expect(await runChain(mw, chain(30))).toEqual(['草', 'STOP'])
     })
 
-    it('打断过的复读链结束时不质询', async () => {
+    it('打断后内容变化不质询', async () => {
       const { mw } = setup({
         interruptTexts: ['STOP'],
+        interruptStartAt: 8,
         queryTexts: ['QUERY'],
+      })
+      expect(await runChain(mw, [...chain(8), ['别', 'X']])).toEqual([
+        '草',
+        'STOP',
+      ])
+    })
+
+    it('未跟读则永不打断（即便 times 远超 interruptStartAt）', async () => {
+      // 用 escape hatch 强制跟读概率为 0；只用 randomSpy 的话概率曲线会
+      // 在 times=8 时封顶 1.0 仍会命中。
+      const { mw } = setup({
+        interruptTexts: ['STOP'],
         computeRepeatProb: () => 0,
       })
-      expect(await runChain(mw, [...chain(6), ['别', 'X']])).toEqual(['STOP'])
+      expect(await runChain(mw, chain(20))).toEqual([])
     })
   })
 
