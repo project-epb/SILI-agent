@@ -12,6 +12,7 @@ vi.mock('koishi', () => {
     Context: class {},
     Logger: class {},
     snakeCase,
+    Time: { second: 1000, minute: 60_000 },
     Random: {
       // 测试里通过控制 Math.random 已经能覆盖概率分支；这里固定取首元素，
       // 让 pickText 的结果可预测。
@@ -35,6 +36,10 @@ function makeMockCtx() {
       success: () => {},
       debug: () => {},
     }),
+    setTimeout: (fn: () => void, ms: number) => {
+      const timer = setTimeout(fn, ms)
+      return () => clearTimeout(timer)
+    },
     middleware: (fn: MiddlewareFn) => {
       middlewares.push(fn)
       return () => {}
@@ -198,47 +203,90 @@ describe('PluginRepeater', () => {
         ['草', 'B'],
         ['草', 'C'],
         ['草', 'D'], // 跟读
-        ['草', 'E'], // times=5，还没到 interruptStartAt
+        ['草', 'E'], // times=5
       ])
       expect(sent).toEqual(['草'])
     })
   })
 
-  describe('打断分支', () => {
-    const chain = (length: number): Array<[string, string]> =>
-      Array.from({ length }, (_, i) => ['草', `U${i}`])
+  describe('冷场分支', () => {
+    beforeEach(() => void vi.useFakeTimers())
+    afterEach(() => void vi.useRealTimers())
 
-    it('跟读后 times>=interruptStartAt 命中 → 发打断语', async () => {
-      const { mw } = setup({ interruptTexts: ['STOP'], interruptStartAt: 8 })
-      expect(await runChain(mw, chain(7))).toEqual(['草'])
-      expect(await runChain(mw, chain(1))).toEqual(['STOP'])
+    /** Send `count` repeats `gap` ms apart; returns an array later replies are added to. */
+    async function flood(
+      mw: MiddlewareFn,
+      count: number,
+      gap: number,
+      content = '草'
+    ): Promise<any[]> {
+      const all: any[] = []
+      for (let i = 0; i < count; i++) {
+        const { session } = makeSession({ content, userId: `U${i}` })
+        session.send = async (msg: any) => void all.push(msg)
+        await fire(mw, session)
+        await vi.advanceTimersByTimeAsync(gap)
+      }
+      return all
+    }
+
+    const config: Config = {
+      cooldownTexts: ['QUIET'],
+      cooldownStartAt: 10,
+      cooldownDelay: 15_000,
+    }
+
+    it('刷得再多，只要没停下来就不接话', async () => {
+      const { mw } = setup(config)
+      expect(await flood(mw, 40, 1000)).toEqual(['草'])
     })
 
-    it('打断后同一段复读继续，不再跟读或打断', async () => {
-      const { mw } = setup({ interruptTexts: ['STOP'], interruptStartAt: 8 })
-      expect(await runChain(mw, chain(30))).toEqual(['草', 'STOP'])
+    it('冷场后接话，一段只接一次', async () => {
+      const { mw } = setup(config)
+      const sent = await flood(mw, 20, 1000)
+      await vi.advanceTimersByTimeAsync(13_000)
+      expect(sent).toEqual(['草'])
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(sent).toEqual(['草', 'QUIET'])
+
+      const more = await flood(mw, 10, 1000)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(more).toEqual([])
     })
 
-    it('打断后内容变化不质询', async () => {
-      const { mw } = setup({
-        interruptTexts: ['STOP'],
-        interruptStartAt: 8,
-        queryTexts: ['QUERY'],
-      })
-      expect(await runChain(mw, [...chain(8), ['别', 'X']])).toEqual([
-        '草',
-        'STOP',
-      ])
+    it('不够 cooldownStartAt 条时，冷场也不接话', async () => {
+      const { mw } = setup(config)
+      const sent = await flood(mw, 9, 1000)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(sent).toEqual(['草'])
     })
 
-    it('未跟读则永不打断（即便 times 远超 interruptStartAt）', async () => {
-      // 用 escape hatch 强制跟读概率为 0；只用 randomSpy 的话概率曲线会
-      // 在 times=8 时封顶 1.0 仍会命中。
-      const { mw } = setup({
-        interruptTexts: ['STOP'],
-        computeRepeatProb: () => 0,
-      })
-      expect(await runChain(mw, chain(20))).toEqual([])
+    it('有人换了话题就不再接话', async () => {
+      const { mw } = setup(config)
+      const sent = await flood(mw, 20, 1000)
+      await runChain(mw, [['吃了吗', 'X']])
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(sent).toEqual(['草'])
+    })
+
+    it('新消息还在下游处理时，倒计时已经取消', async () => {
+      const { mw } = setup(config)
+      const sent = await flood(mw, 20, 1000)
+      const { session } = makeSession({ content: '问个问题', userId: 'X' })
+      const pending = mw(
+        session,
+        () => new Promise<void>((resolve) => setTimeout(resolve, 30_000))
+      )
+      await vi.advanceTimersByTimeAsync(30_000)
+      await pending
+      expect(sent).toEqual(['草'])
+    })
+
+    it('复读停了很久才有人说话，不质询', async () => {
+      const { mw } = setup({ queryTexts: ['QUERY'], queryWithin: 60_000 })
+      await flood(mw, 5, 1000)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(await runChain(mw, [['早', 'X']])).toEqual([])
     })
   })
 
@@ -305,9 +353,9 @@ describe('PluginRepeater', () => {
   })
 
   describe('内置语料守卫', () => {
-    it('用户复读 bot 打断语 → 不跟读', async () => {
+    it('用户复读 bot 冷场语 → 不跟读', async () => {
       randomSpy.mockReturnValue(0)
-      const { mw } = setup({ interruptTexts: ['STOP'] })
+      const { mw } = setup({ cooldownTexts: ['STOP'] })
       const sent = await runChain(mw, [
         ['STOP', 'A'],
         ['STOP', 'B'],
@@ -329,9 +377,9 @@ describe('PluginRepeater', () => {
       expect(sent).toEqual([])
     })
 
-    it('用户模仿打断语后真的"草"复读：state 链照常被打断/重建', async () => {
+    it('用户模仿冷场语后真的"草"复读：state 链照常被打断/重建', async () => {
       randomSpy.mockReturnValue(0)
-      const { mw } = setup({ interruptTexts: ['STOP'] })
+      const { mw } = setup({ cooldownTexts: ['STOP'] })
       const sent = await runChain(mw, [
         ['草', 'A'],
         ['草', 'B'],
@@ -349,7 +397,7 @@ describe('PluginRepeater', () => {
     it('disableBuiltinTextGuard=true 关掉守卫', async () => {
       randomSpy.mockReturnValue(0)
       const { mw } = setup({
-        interruptTexts: ['STOP'],
+        cooldownTexts: ['STOP'],
         disableBuiltinTextGuard: true,
       })
       const sent = await runChain(mw, [
@@ -366,11 +414,6 @@ describe('PluginRepeater', () => {
     it('repeatStartAt < 3 自动夹到 3', () => {
       const { plugin } = setup({ repeatStartAt: 1 })
       expect(plugin.config.repeatStartAt).toBe(3)
-    })
-
-    it('interruptStartAt <= repeatStartAt 自动顶到 +1', () => {
-      const { plugin } = setup({ repeatStartAt: 5, interruptStartAt: 5 })
-      expect(plugin.config.interruptStartAt).toBe(6)
     })
   })
 

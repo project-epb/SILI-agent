@@ -1,4 +1,4 @@
-import { Context, Dict, Random, Session } from 'koishi'
+import { Context, Dict, Random, Session, Time } from 'koishi'
 
 import { isBotMessage } from '@/utils/formatSession'
 
@@ -10,12 +10,14 @@ export interface RepeatState {
   users: Dict<number>
   /** 本段复读链已经发生过 bot 跟读 */
   repeatTriggered: boolean
-  /** 本段复读链已经发生过 bot 打断 */
-  interruptTriggered: boolean
+  /** 本段复读链冷场后 bot 已经接过话 */
+  cooldownTriggered: boolean
+  /** 本段最后一条复读的时间戳 */
+  lastAt: number
   /**
-   * 这条 content 命中了 plugin 内置语料（如 interruptTexts 中的静态字符串）。
-   * 跟读决策时遇到这种 state 直接跳过 send——挡掉用户故意模仿 bot 打断语
-   * 想骗跟读的情况。打断/质询不受影响（只挡跟读）。
+   * 这条 content 命中了 plugin 内置语料（如 cooldownTexts 中的静态字符串）。
+   * 遇到这种 state 既不跟读也不在冷场时接话——挡掉用户故意模仿 bot
+   * 说话骗它接话的情况。
    * 在 makeState() 时算一次，避免每条消息重复查 Set。
    */
   matchedBuiltinText: boolean
@@ -31,63 +33,57 @@ export type RepeatTextEntry =
 export interface Config {
   /** 第几条同内容开始有概率跟读，最小 3。默认 4 */
   repeatStartAt?: number
-  /** 跟读后第几条同内容开始有概率打断，最小 = repeatStartAt + 1。默认 10 */
-  interruptStartAt?: number
+  /** 复读到第几条后，冷场时 bot 才可能接话。默认 10 */
+  cooldownStartAt?: number
+  /** 多久（毫秒）没人继续复读算冷场。默认 15 秒 */
+  cooldownDelay?: number
+  /** 每次冷场时接话的概率，每段最多接一次。默认 0.6 */
+  cooldownProb?: number
 
   /** 跟读起始概率。默认 0.5 */
   repeatInitialProb?: number
   /** 跟读概率每多 1 条递增量（封顶 1.0）。默认 0.2 */
   repeatStepProb?: number
-  /** 打断起始概率。默认 0.1 */
-  interruptInitialProb?: number
-  /** 打断概率每多 1 条递增量（封顶 1.0）。默认 0.1 */
-  interruptStepProb?: number
   /** 跟读链被打断时质询打断者的概率（单点）。默认 0.7 */
   queryProb?: number
+  /** 距最后一条复读超过多久（毫秒）就不再质询，那时话题早就过去了。默认 1 分钟 */
+  queryWithin?: number
 
   /** Escape hatch：完全自定义跟读概率，覆盖 *InitialProb / *StepProb */
   computeRepeatProb?: (state: RepeatState) => number
-  /** Escape hatch：完全自定义打断概率 */
-  computeInterruptProb?: (state: RepeatState) => number
   /** Escape hatch：完全自定义质询概率（拿到打断者的 session） */
   computeQueryProb?: (state: RepeatState, breaker: Session) => number
 
-  /** 打断语料池（命中打断时随机抽一条） */
-  interruptTexts?: RepeatTextEntry[]
+  /** 冷场语料池（冷场接话时随机抽一条） */
+  cooldownTexts?: RepeatTextEntry[]
   /** 质询语料池（命中质询时随机抽一条；通常用回调拼 `<at>`） */
   queryTexts?: RepeatTextEntry[]
 
   /**
-   * 关闭内置语料守卫。默认开启 = 用户复读 bot 打断/质询语料时不会触发
+   * 关闭内置语料守卫。默认开启 = 用户复读 bot 冷场/质询语料时不会触发
    * bot 跟读，挡掉故意模仿 bot 骗跟读的情况。如有特殊需求（例如调试，
    * 或希望 bot 跟读自己的话）可显式置为 true 关掉。
    */
   disableBuiltinTextGuard?: boolean
 }
 
-type ResolvedConfig = Config & {
-  repeatStartAt: number
-  interruptStartAt: number
-  repeatInitialProb: number
-  repeatStepProb: number
-  interruptInitialProb: number
-  interruptStepProb: number
-  queryProb: number
-}
-
 const DEFAULTS = {
   repeatStartAt: 4,
-  // 离跟读要足够远：跟读最晚在第 7 条必中，紧接着就打断会显得自相矛盾
-  interruptStartAt: 10,
   repeatInitialProb: 0.5,
   repeatStepProb: 0.2,
-  interruptInitialProb: 0.1,
-  interruptStepProb: 0.1,
+  cooldownStartAt: 10,
+  cooldownDelay: 15 * Time.second,
+  cooldownProb: 0.6,
   queryProb: 0.7,
+  queryWithin: Time.minute,
 }
+
+type ResolvedConfig = Config & typeof DEFAULTS
 
 export default class PluginRepeater extends BasePlugin<ResolvedConfig> {
   private readonly statusStore = new Map<string, RepeatState>()
+  /** 各群冷场倒计时的取消函数 */
+  private readonly cooldownTimers = new Map<string, () => void>()
   /**
    * 内置语料中的所有静态字符串集合：建 state 时用它给 RepeatState
    * 打 matchedBuiltinText 标记。函数项依赖运行时 state/session 无法静态
@@ -98,13 +94,10 @@ export default class PluginRepeater extends BasePlugin<ResolvedConfig> {
   constructor(ctx: Context, userConfig: Config = {}) {
     const config: ResolvedConfig = { ...DEFAULTS, ...userConfig }
     if (config.repeatStartAt < 3) config.repeatStartAt = 3
-    if (config.interruptStartAt <= config.repeatStartAt) {
-      config.interruptStartAt = config.repeatStartAt + 1
-    }
     super(ctx, config, 'repeater')
 
     this.builtinTextSet = new Set(
-      [...(config.interruptTexts ?? []), ...(config.queryTexts ?? [])].filter(
+      [...(config.cooldownTexts ?? []), ...(config.queryTexts ?? [])].filter(
         (t): t is string => typeof t === 'string'
       )
     )
@@ -122,7 +115,8 @@ export default class PluginRepeater extends BasePlugin<ResolvedConfig> {
       times: 1,
       users: { [userId]: 1 },
       repeatTriggered: false,
-      interruptTriggered: false,
+      cooldownTriggered: false,
+      lastAt: Date.now(),
       matchedBuiltinText: this.config.disableBuiltinTextGuard
         ? false
         : this.builtinTextSet.has(content),
@@ -150,16 +144,6 @@ export default class PluginRepeater extends BasePlugin<ResolvedConfig> {
     )
   }
 
-  private interruptProbAt(state: RepeatState): number {
-    if (this.config.computeInterruptProb)
-      return this.config.computeInterruptProb(state)
-    const offset = state.times - this.config.interruptStartAt
-    return Math.min(
-      1,
-      this.config.interruptInitialProb + this.config.interruptStepProb * offset
-    )
-  }
-
   private queryProbAt(state: RepeatState, breaker: Session): number {
     if (this.config.computeQueryProb)
       return this.config.computeQueryProb(state, breaker)
@@ -167,16 +151,21 @@ export default class PluginRepeater extends BasePlugin<ResolvedConfig> {
   }
 
   /**
-   * 主状态机：每段复读链最多触发一次跟读、一次打断、一次质询。
+   * 主状态机：每段复读链最多触发一次跟读、一次冷场接话、一次质询。
    *
-   * - 同内容累计 → 守卫 times>=3 → !R 时尝试跟读，R&&!I 时尝试打断
-   * - 内容变化 → R&&!I 时按概率质询打断者；无论命中都消费机会，
+   * - 同内容累计 → 守卫 times>=3 → 还没跟读时尝试跟读
+   * - 每条复读都重新开始冷场倒计时，走完才可能接话。刷得快时倒计时走不完，
+   *   bot 不会插嘴破坏气氛
+   * - 内容变化 → 跟读过且复读刚停时，按概率质询打断者；无论命中都消费机会，
    *   并用本条作为新链开端（保证"每段最多一次质询"）
-   * - 跟读不清状态（链继续，等打断或被外部内容打断）
-   * - 打断后保留状态直到内容变化：删掉会让同一段复读重新累计，bot 又去跟读
    */
   private handleRepeatChain(): void {
     this.ctx.middleware(async (session, next) => {
+      // The chat moved on, so stop waiting for silence before downstream work starts:
+      // an LLM reply can take longer than the cooldown.
+      if (!isBotMessage(session))
+        this.cancelCooldown(this.getStatusKey(session))
+
       // Post-processing middleware: run downstream first, then advance the repeat state
       // machine. Forward the downstream result so a returned Fragment isn't swallowed.
       const result = await next()
@@ -185,7 +174,37 @@ export default class PluginRepeater extends BasePlugin<ResolvedConfig> {
     })
   }
 
-  /** Advance the per-channel repeat / interrupt / query state machine for one message. */
+  private cancelCooldown(key: string): void {
+    this.cooldownTimers.get(key)?.()
+    this.cooldownTimers.delete(key)
+  }
+
+  /** Speak up once the chain has gone quiet. Every further repeat restarts the wait. */
+  private armCooldown(key: string, state: RepeatState, session: Session): void {
+    this.cancelCooldown(key)
+    if (
+      state.cooldownTriggered ||
+      state.matchedBuiltinText ||
+      state.times < this.config.cooldownStartAt
+    )
+      return
+    const cancel = this.ctx.setTimeout(async () => {
+      this.cooldownTimers.delete(key)
+      if (this.statusStore.get(key) !== state) return
+      if (Math.random() >= this.config.cooldownProb) return
+      state.cooldownTriggered = true
+      const msg = this.pickText(this.config.cooldownTexts, state, session)
+      if (!msg) return
+      try {
+        await session.send(msg)
+      } catch (error) {
+        this.logger.warn('failed to send the cooldown message', error)
+      }
+    }, this.config.cooldownDelay)
+    this.cooldownTimers.set(key, cancel)
+  }
+
+  /** Advance the per-channel repeat / cooldown / query state machine for one message. */
   private async processRepeatChain(session: Session): Promise<void> {
     const { content, userId } = session
     if (!content || !userId || isBotMessage(session)) return
@@ -204,8 +223,11 @@ export default class PluginRepeater extends BasePlugin<ResolvedConfig> {
 
     // 内容变化 = 当前发言者打破了之前的复读链
     if (state.content !== content) {
-      if (state.repeatTriggered && !state.interruptTriggered) {
-        // 之前 bot 跟读过，且自己没喊停 → 概率质询打断者；无论命中都消费机会
+      if (
+        state.repeatTriggered &&
+        Date.now() - state.lastAt <= this.config.queryWithin
+      ) {
+        // 之前 bot 跟读过，复读也刚停 → 概率质询打断者；无论命中都消费机会
         const prob = this.queryProbAt(state, session)
         if (Math.random() < prob) {
           const msg = this.pickText(this.config.queryTexts, state, session)
@@ -220,33 +242,21 @@ export default class PluginRepeater extends BasePlugin<ResolvedConfig> {
     // 同内容累计
     state.times += 1
     state.users[userId] = (state.users[userId] || 0) + 1
+    state.lastAt = Date.now()
+    this.armCooldown(key, state, session)
 
     // 守卫：≥3 次同内容才算复读
     if (state.times < 3) return
 
     // 跟读
     if (!state.repeatTriggered && state.times >= this.config.repeatStartAt) {
-      // 守卫：state.content 是 bot 打断/质询语料 → 不跟读，避免被
+      // 守卫：state.content 是 bot 冷场/质询语料 → 不跟读，避免被
       // 用户故意模仿 bot 说话骗跟读。state 自身仍然累计，下一条
       // 不同内容来时正常重建 state。
       if (state.matchedBuiltinText) return
       if (Math.random() < this.repeatProbAt(state)) {
         state.repeatTriggered = true
         await session.send(state.content)
-      }
-      return
-    }
-
-    // 打断（必须先跟读过；每段最多一次）
-    if (
-      state.repeatTriggered &&
-      !state.interruptTriggered &&
-      state.times >= this.config.interruptStartAt
-    ) {
-      if (Math.random() < this.interruptProbAt(state)) {
-        state.interruptTriggered = true
-        const msg = this.pickText(this.config.interruptTexts, state, session)
-        if (msg) await session.send(msg)
       }
     }
   }

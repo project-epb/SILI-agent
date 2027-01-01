@@ -437,11 +437,11 @@ function install(app: App) {
         .filter(Boolean),
     })
     ctx.channel().plugin(PluginRepeater, {
-      interruptTexts: [
-        'No，不要再复读了！',
-        '🤚我说婷婷，你们搞复读，不讲武德。',
-        '那么就到此为止吧，再复读就不礼貌了。',
-        '🤚很抱歉打扰大家的复读，水群不要忘记多喝热水哟~',
+      cooldownTexts: [
+        '诶，怎么没有人说话了？继续复读吧。',
+        '这就停啦？我还没复读够呢。',
+        '大家的复读机是不是没电了？',
+        (state) => `一口气复读了 ${state.times} 条，喝口热水，我们继续~`,
       ],
       queryTexts: [
         (_state, breaker) => `${h.at(breaker.userId)}在？为什么打断复读？`,
