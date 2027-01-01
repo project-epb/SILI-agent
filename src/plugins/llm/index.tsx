@@ -5,8 +5,8 @@
  */
 import { Context, Time } from 'koishi'
 
-import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import BasePlugin from '~/_boilerplate'
@@ -32,15 +32,14 @@ import { IdleCompactor } from './services/idle-compactor'
 import { ImageReferenceCache } from './services/image-cache'
 import { encodeImage } from './services/image-encode'
 import { ImageStore } from './services/image-store'
-import { historyImageTags } from './utils/inbound-images'
 import { MemoryStore } from './services/memory'
+import { MemoryForkScheduler } from './services/memory-fork-scheduler'
+import type { MemorySnapshotSource } from './services/memory-snapshot'
 import {
   PROVIDER_FILES_CLEANUP_MS,
   ProviderFiles,
   extendProviderFileTable,
 } from './services/provider-files'
-import { MemoryForkScheduler } from './services/memory-fork-scheduler'
-import type { MemorySnapshotSource } from './services/memory-snapshot'
 import { SessionManager } from './services/session-manager'
 import { MemoryRecordStore } from './services/shared-memory'
 import { SummaryCompactor } from './services/summary-compactor'
@@ -58,7 +57,6 @@ import {
   buildReadChannelHistoryHandler,
   buildSaveUserMemoryTool,
   buildStoredChannelHistoryHandler,
-  viewImageHandler,
   executeKoishiCommandHandler,
   getMemoryToolState,
   getWebToolsState,
@@ -68,8 +66,10 @@ import {
   runSaveUserMemory,
   runWebExtract,
   runWebSearch,
+  viewImageHandler,
 } from './tools'
 import { type CommandCatalogEntry } from './utils/command-catalog'
+import { historyImageTags } from './utils/inbound-images'
 
 declare module 'koishi' {
   export interface Tables {
@@ -193,6 +193,12 @@ export interface Config {
   /** Also remind after this many tool calls without visible text; 0 disables. */
   progressNudgeAfterToolCalls?: number
   /**
+   * When a turn has shown the user nothing for this long, send one quote
+   * reply (a random short "still working on it" line) so they know it is
+   * still working. At most once per turn; 0 disables. Default 30s.
+   */
+  thinkingNoticeAfterMs?: number
+  /**
    * DeepSeek "DSML leak" workaround (see utils/dsml-leak.ts): when the model
    * dumps its tool-call markup as plain content, re-send the same payload
    * this many times before giving up (then a graceful fallback reply shows).
@@ -298,14 +304,18 @@ export default class PluginLLM extends BasePlugin<Config> {
   readonly sessions: SessionManager = new SessionManager(this.ctx)
   readonly tools: ToolRegistry = new ToolRegistry()
   /** Images the model looks at, by content hash (see services/image-store). */
-  readonly images = new ImageStore({
-    dir: resolve(this.ctx.baseDir, 'data', 'llm', 'images'),
-    ttlMs: 30 * Time.day,
-    maxBytes: 2 * 1024 ** 3,
-    maxImageBytes: 20 * 1024 ** 2,
-    encode: encodeImage,
-    fetch: async (url) => new Uint8Array((await this.ctx.http.file(url)).data),
-  }, (msg) => this.logger.warn('[images] %s', msg))
+  readonly images = new ImageStore(
+    {
+      dir: resolve(this.ctx.baseDir, 'data', 'llm', 'images'),
+      ttlMs: 30 * Time.day,
+      maxBytes: 2 * 1024 ** 3,
+      maxImageBytes: 20 * 1024 ** 2,
+      encode: encodeImage,
+      fetch: async (url) =>
+        new Uint8Array((await this.ctx.http.file(url)).data),
+    },
+    (msg) => this.logger.warn('[images] %s', msg)
+  )
   readonly imageRefs: ImageReferenceCache = new ImageReferenceCache({
     dir: resolve(this.ctx.baseDir, 'data', 'llm', 'image-cache'),
     maxBytes: this.config.imageCacheMaxBytes,
@@ -342,6 +352,7 @@ export default class PluginLLM extends BasePlugin<Config> {
       showToolCallNotice: false,
       progressNudgeAfterMs: 60 * 1000,
       progressNudgeAfterToolCalls: 5,
+      thinkingNoticeAfterMs: 30 * 1000,
       dsmlLeakMaxRetries: 2,
       memoryByteLimit: 3000,
       sharedMemoryByteLimit: 3000,
@@ -458,7 +469,11 @@ export default class PluginLLM extends BasePlugin<Config> {
       for (const files of providerFiles)
         files
           .cleanup()
-          .then((n) => n && this.logger.info('[files] deleted %d expired remote files', n))
+          .then(
+            (n) =>
+              n &&
+              this.logger.info('[files] deleted %d expired remote files', n)
+          )
           .catch((e) => this.logger.warn('[files] cleanup failed:', e))
     }
     ctx.on('ready', cleanupProviderFiles)
@@ -480,7 +495,9 @@ export default class PluginLLM extends BasePlugin<Config> {
     // registered with its tools so a section never outlives them.
     const promptSection = (id: string, file: string) => {
       const text = PluginLLM.readPromptFile(file)
-      this.ctx.on('llm/build-system-prompt', (registry) => registry.add(id, text))
+      this.ctx.on('llm/build-system-prompt', (registry) =>
+        registry.add(id, text)
+      )
     }
     promptSection('memory', 'memory.prompt.md')
     const hardLimits = () => ({
@@ -615,13 +632,11 @@ export default class PluginLLM extends BasePlugin<Config> {
     promptSection('channel-history', 'channel-history.prompt.md')
     this.tools.register(
       channelHistory
-        ? buildStoredChannelHistoryHandler(
-            channelHistory,
-            (c) =>
-              historyImageTags(
-                this.ctx.get('stickerPool')?.rewriteInbound(c) ?? c,
-                (url) => this.images.idOfUrl(url)
-              )
+        ? buildStoredChannelHistoryHandler(channelHistory, (c) =>
+            historyImageTags(
+              this.ctx.get('stickerPool')?.rewriteInbound(c) ?? c,
+              (url) => this.images.idOfUrl(url)
+            )
           )
         : buildReadChannelHistoryHandler()
     )
@@ -661,7 +676,16 @@ export default class PluginLLM extends BasePlugin<Config> {
       const cleanupImages = () =>
         this.images
           .cleanup()
-          .then((r) => r.removed && this.logger.info('[images] cleanup: removed=%d kept=%d totalBytes=%d', r.removed, r.kept, r.totalBytes))
+          .then(
+            (r) =>
+              r.removed &&
+              this.logger.info(
+                '[images] cleanup: removed=%d kept=%d totalBytes=%d',
+                r.removed,
+                r.kept,
+                r.totalBytes
+              )
+          )
           .catch((e) => this.logger.warn('[images] cleanup failed:', e))
       cleanupImages()
       this.ctx.setInterval(cleanupImages, Time.hour)

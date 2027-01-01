@@ -3,7 +3,10 @@ import { Context, Session, Time, h } from 'koishi'
 import crypto from 'node:crypto'
 
 import { isGroupAdmin } from '@/modules/CommandPermissions'
-import { cancellableInterval } from '@/utils/cancellableDefferred'
+import {
+  cancellableInterval,
+  cancellableTimeout,
+} from '@/utils/cancellableDefferred'
 import { getUserRoles } from '@/utils/formatSession'
 
 import BasePlugin from '~/_boilerplate'
@@ -15,27 +18,49 @@ import {
   type ConversationScope,
   resolveConversationScope,
 } from '../services/conversation-scope'
-import { parseStopKeyword } from '../utils/stop-keyword'
 import type { TurnStatus } from '../services/history-filter'
-import { createProgressNudge } from '../utils/progress-nudge'
-import { describeChatError } from '../utils/chat-error'
-import { noteImageIds, rewriteInboundImages, turnImages } from '../utils/inbound-images'
 import { attachedImages } from '../services/image-store'
-import { addTurnSpeaker } from '../utils/turn-speakers'
 import { buildMemorySnapshot } from '../services/memory-snapshot'
 import { ToolRegistry, getMemoryToolState, snapshotTiers } from '../tools'
+import { describeChatError } from '../utils/chat-error'
+import {
+  noteImageIds,
+  rewriteInboundImages,
+  turnImages,
+} from '../utils/inbound-images'
 import { sanitizeAgentOutput } from '../utils/output-filter'
+import { createProgressNudge } from '../utils/progress-nudge'
 import { PROTOCOL_ELEMENT_TYPES, PROTOCOL_TAGS } from '../utils/protocol'
 import {
   buildQuotedMessageBlock,
   extractQuoteMeta,
   mergeRecordedQuote,
 } from '../utils/quoted-message'
+import { parseStopKeyword } from '../utils/stop-keyword'
 import { isAgentMessageStart, splitContent } from '../utils/stream-splitter'
 import { clampThinkingBudget, resolveThinkingLevel } from '../utils/thinking'
+import { addTurnSpeaker } from '../utils/turn-speakers'
 
 /** Ops may stop anyone's turn. */
 const STOP_ANY_TURN_AUTHORITY = 4
+
+/**
+ * Shown when a turn has been silent for a while (see thinkingNoticeAfterMs).
+ * Several casual lines picked at random — one fixed sentence reads like a
+ * robot talking.
+ */
+const THINKING_NOTICES = [
+  '在想了在想了 别催',
+  '脑子转着呢，稍等',
+  '这条有点费脑子，再等等',
+  '正在与宇宙服务器同步……',
+  '正在请示万界规划局',
+  '加载中，请勿拔电源',
+  '没死，还在跑',
+  '在翻了在翻了',
+  '在看了在看了，别急',
+  '稍等，正在酝酿',
+]
 
 /**
  * In a shared group only whoever started the turn, a group admin or an op
@@ -245,7 +270,11 @@ export default class ChatCommand extends BasePlugin {
           userPrompt = stickerPool.rewriteInbound(userPrompt)
         const fetchImage = (url: string) => llm.images.fetch(url)
         if (userPrompt)
-          userPrompt = await rewriteInboundImages(userPrompt, fetchImage, llm.logger)
+          userPrompt = await rewriteInboundImages(
+            userPrompt,
+            fetchImage,
+            llm.logger
+          )
 
         const startTime = Date.now()
         const scope = resolveConversationScope(session)
@@ -270,7 +299,10 @@ export default class ChatCommand extends BasePlugin {
             : undefined
         if (existingActive) {
           if (!stopRest) {
-            llm.logger.info('[chat] stopped by keyword: id=%s', existingActive.conversationId)
+            llm.logger.info(
+              '[chat] stopped by keyword: id=%s',
+              existingActive.conversationId
+            )
             existingActive.abort.abort('user-stop')
             await existingActive.completion.catch(() => {})
             session.setReaction?.('🫡').catch(() => {})
@@ -446,7 +478,11 @@ export default class ChatCommand extends BasePlugin {
         if (quoteMeta)
           quoteMeta = {
             ...quoteMeta,
-            content: await rewriteInboundImages(quoteMeta.content, fetchImage, llm.logger),
+            content: await rewriteInboundImages(
+              quoteMeta.content,
+              fetchImage,
+              llm.logger
+            ),
           }
         const quotedMessageBlock = quoteMeta
           ? buildQuotedMessageBlock(
@@ -473,7 +509,9 @@ export default class ChatCommand extends BasePlugin {
           : ''
         // The first few images of this message go with it as pixels; which
         // ones is fixed here and stored with the row, so replay matches.
-        const ownImages = attachedImages(`${quotedMessageBlock}\n${userMessageBlock}`)
+        const ownImages = attachedImages(
+          `${quotedMessageBlock}\n${userMessageBlock}`
+        )
         let envelopeImages = ownImages.ids
         // Base envelope shapes — the optional memory snapshot prefix is
         // computed AFTER history load (we only seed memory on the first
@@ -509,10 +547,13 @@ export default class ChatCommand extends BasePlugin {
         addTurnSpeaker(turnState, session)
         // Prompt-less items are task notifications: no one spoke them.
         const noteSpeakers = (items: SteerItem[]) => {
-          for (const item of items) if (item.prompt) addTurnSpeaker(turnState, item.session)
+          for (const item of items)
+            if (item.prompt) addTurnSpeaker(turnState, item.session)
         }
         const fromOthers = (items: SteerItem[]) =>
-          items.some((item) => item.prompt && item.session.userId !== session.userId)
+          items.some(
+            (item) => item.prompt && item.session.userId !== session.userId
+          )
         // Re-read: the awaits above let a turn start or end meanwhile.
         const runningNow = llm.activeChats.get(scope.key)
         if (runningNow) {
@@ -522,7 +563,10 @@ export default class ChatCommand extends BasePlugin {
             envelope: persistableEnvelopeBase,
             images: envelopeImages,
           })
-          llm.logger.info('[chat] steered into the running turn of %s', scope.key)
+          llm.logger.info(
+            '[chat] steered into the running turn of %s',
+            scope.key
+          )
           return
         }
         // Messages steered into the previous turn too late for it to see.
@@ -532,10 +576,14 @@ export default class ChatCommand extends BasePlugin {
           if (fromOthers(backlog))
             getMemoryToolState(turnState).othersSpoke = true
           const earlier = backlog.map((item) => item.envelope).join('\n\n')
-          const prepend = (base: string) => [earlier, base].filter(Boolean).join('\n\n')
+          const prepend = (base: string) =>
+            [earlier, base].filter(Boolean).join('\n\n')
           persistableEnvelopeBase = prepend(persistableEnvelopeBase)
           userMessageEnvelopeBase = prepend(userMessageEnvelopeBase)
-          envelopeImages = [...backlog.flatMap((item) => item.images ?? []), ...envelopeImages]
+          envelopeImages = [
+            ...backlog.flatMap((item) => item.images ?? []),
+            ...envelopeImages,
+          ]
         }
 
         // 解析 conversation_id：
@@ -550,6 +598,8 @@ export default class ChatCommand extends BasePlugin {
 
         const abortController = new AbortController()
         const sendFromIndexRef = { value: 0 }
+        // 用于流式逐字输出的累积缓冲，emoji reaction 检测它非空后停止
+        let sendBuffer = ''
         let resolveCompletion: () => void = () => {}
         const completion = new Promise<void>((res) => {
           resolveCompletion = res
@@ -569,6 +619,35 @@ export default class ChatCommand extends BasePlugin {
           await scope.setConversationId(conversation_id)
         }
 
+        // 长时间没有任何可见输出（思考、调工具、压缩摘要都算）时，先引用
+        // 回复一句「还在处理」，免得用户以为没反应。每轮最多一次；一旦有
+        // 文本发出或轮次结束就取消。0 关闭。
+        const thinkingNoticeAfterMs = llm.config.thinkingNoticeAfterMs ?? 0
+        let stopThinkingNotice: () => void = () => {}
+        if (thinkingNoticeAfterMs > 0 && session.messageId) {
+          stopThinkingNotice = cancellableTimeout(() => {
+            if (abortController.signal.aborted) return
+            if (llm.activeChats.get(scope.key) !== activeEntry) return
+            if (sendBuffer.length > 0 || sendFromIndexRef.value > 0) return
+            session
+              .sendQueued(
+                <>
+                  {h(PROTOCOL_ELEMENT_TYPES.REPLY_QUOTE, {
+                    id: session.messageId,
+                  })}
+                  {h.text(
+                    THINKING_NOTICES[
+                      Math.floor(Math.random() * THINKING_NOTICES.length)
+                    ]
+                  )}
+                </>
+              )
+              .catch((e) =>
+                llm.logger.warn('[chat] thinking notice failed:', e)
+              )
+          }, thinkingNoticeAfterMs)
+        }
+
         // chatMessages is populated after systemPromptText is resolved
         // (post-rotation) and after the summary compactor runs — see the
         // block right after `systemPromptText = ...` below.
@@ -577,8 +656,6 @@ export default class ChatCommand extends BasePlugin {
         const enableSearch =
           !!options.search || this.#shouldEnableSearch(userPrompt)
 
-        // 用于流式逐字输出的累积缓冲，emoji reaction 检测它非空后停止
-        let sendBuffer = ''
         // sendFromIndex 同时挂在 activeChats entry 上，让二次进入能读到
         const sendFromIndex = sendFromIndexRef
 
@@ -757,7 +834,8 @@ export default class ChatCommand extends BasePlugin {
         )
         for (const m of chatMessages) {
           noteImageIds(turnState, m.content)
-          if ('images' in m) for (const id of m.images ?? []) turnImages(turnState).seen.add(id)
+          if ('images' in m)
+            for (const id of m.images ?? []) turnImages(turnState).seen.add(id)
         }
 
         // 分配本 chat invocation 的 turn_number。在 session rotation 之后、
@@ -826,6 +904,7 @@ export default class ChatCommand extends BasePlugin {
               continue
             }
             stopEmojiReaction()
+            stopThinkingNotice()
             progressNudge.seen()
             const safeText = await llm.imageRefs.resolveRefsToDataUris(
               sanitizeAgentOutput(
@@ -944,7 +1023,10 @@ export default class ChatCommand extends BasePlugin {
               noteSpeakers(items)
               if (fromOthers(items))
                 getMemoryToolState(turnState).othersSpoke = true
-              const text = [wrapSteer(items), progressNudge.take(toolCalls) ? PROGRESS_NUDGE : '']
+              const text = [
+                wrapSteer(items),
+                progressNudge.take(toolCalls) ? PROGRESS_NUDGE : '',
+              ]
                 .filter(Boolean)
                 .join('\n\n')
               noteImageIds(turnState, text)
@@ -965,6 +1047,7 @@ export default class ChatCommand extends BasePlugin {
           this.#runSteerLeftovers(scope.key, activeEntry)
           resolveCompletion()
           stopEmojiReaction()
+          stopThinkingNotice()
           return describeChatError(e)
         }
 
@@ -978,6 +1061,7 @@ export default class ChatCommand extends BasePlugin {
           this.#runSteerLeftovers(scope.key, activeEntry)
           resolveCompletion()
           stopEmojiReaction()
+          stopThinkingNotice()
           session?.setReaction?.('🤐').catch(() => {})
           return
         }
@@ -990,6 +1074,7 @@ export default class ChatCommand extends BasePlugin {
           llm.logger.warn('[chat] final flush failed:', e)
         }
         stopEmojiReaction()
+        stopThinkingNotice()
 
         if (agentResult.totalUsage && options.debug) {
           await session.sendQueued(

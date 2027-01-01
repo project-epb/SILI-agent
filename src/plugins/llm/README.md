@@ -278,6 +278,7 @@ PROTOCOL_ONLY_ELEMENT_TYPES  // sanitize 黑名单
   enableAgent: true,                       // 关掉就退化成单轮
   maxToolIterations: 5,                    // agent loop 上限
   showToolCallNotice: true,                // 显示「[正在执行: xxx]」
+  thinkingNoticeAfterMs: 30 * 1000,        // 超过这么久没输出就引用回复一句随机的「还在处理」，每轮最多一次；0 关闭
   memoryByteLimit: 3000,                   // memory 内容 byte 上限
   memoryUpdateInterval: 10,                // 当前 conversation 内累计 N 条 user message 后触发 fork
   memoryForkMaxRetries: 3,
