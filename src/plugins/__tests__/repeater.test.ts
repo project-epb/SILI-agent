@@ -205,87 +205,38 @@ describe('PluginRepeater', () => {
   })
 
   describe('打断分支', () => {
-    it('跟读后 times>=interruptStartAt 命中 → 发打断语并清状态', async () => {
-      randomSpy.mockReturnValue(0)
-      const { mw } = setup({ interruptTexts: ['STOP'] })
-      const sent = await runChain(mw, [
-        ['草', 'A'], // 1
-        ['草', 'B'], // 2
-        ['草', 'C'], // 3
-        ['草', 'D'], // 4 → 跟读
-        ['草', 'E'], // 5
-        ['草', 'F'], // 6 → 打断
-      ])
-      expect(sent).toEqual(['草', 'STOP'])
+    const chain = (length: number): Array<[string, string]> =>
+      Array.from({ length }, (_, i) => ['草', `U${i}`])
 
-      // state 已清，再来一条同内容应只是新链第 1 条
-      const { session, sent: tail } = makeSession({
-        content: '草',
-        userId: 'G',
-      })
-      await fire(mw, session)
-      expect(tail).toEqual([])
+    it('跟读过的复读链不再打断', async () => {
+      const { mw } = setup({ interruptTexts: ['STOP'] })
+      expect(await runChain(mw, chain(12))).toEqual(['草'])
     })
 
-    it('打断只触发一次：跟读后概率不中再中也只发一次', async () => {
-      const { mw } = setup({ interruptTexts: ['STOP'] })
-
-      // A-D 必中跟读
-      randomSpy.mockReturnValue(0)
-      await runChain(mw, [
-        ['草', 'A'],
-        ['草', 'B'],
-        ['草', 'C'],
-        ['草', 'D'],
-      ])
-
-      // E 不中
-      randomSpy.mockReturnValue(0.99)
-      const { session: s5, sent: c5 } = makeSession({
-        content: '草',
-        userId: 'E',
-      })
-      await fire(mw, s5)
-      expect(c5).toEqual([])
-
-      // F 必中 → 打断；G 同内容应被新链处理（state 已删）
-      randomSpy.mockReturnValue(0)
-      const { session: s6, sent: c6 } = makeSession({
-        content: '草',
-        userId: 'F',
-      })
-      await fire(mw, s6)
-      expect(c6).toEqual(['STOP'])
-
-      // G/H/I/J: state 重新累计，第 4 条才会再次跟读
-      randomSpy.mockReturnValue(0)
-      const tail = await runChain(mw, [
-        ['草', 'G'],
-        ['草', 'H'],
-        ['草', 'I'],
-        ['草', 'J'],
-      ])
-      expect(tail).toEqual(['草']) // 新一段的跟读
-    })
-
-    it('未跟读则永不打断（即便 times 远超 interruptStartAt）', async () => {
-      // 用 escape hatch 强制跟读概率为 0；只用 randomSpy 的话概率曲线会
-      // 在 times=8 时封顶 1.0 仍会命中。
+    it('没跟读时，times>=interruptStartAt 命中 → 打断', async () => {
       const { mw } = setup({
         interruptTexts: ['STOP'],
         computeRepeatProb: () => 0,
       })
-      const sent = await runChain(mw, [
-        ['草', 'A'],
-        ['草', 'B'],
-        ['草', 'C'],
-        ['草', 'D'],
-        ['草', 'E'],
-        ['草', 'F'],
-        ['草', 'G'],
-        ['草', 'H'],
-      ])
-      expect(sent).toEqual([])
+      expect(await runChain(mw, chain(5))).toEqual([])
+      expect(await runChain(mw, chain(1))).toEqual(['STOP'])
+    })
+
+    it('打断后同一段复读继续，也不再跟读或打断', async () => {
+      const { mw } = setup({
+        interruptTexts: ['STOP'],
+        computeRepeatProb: (state) => (state.times >= 6 ? 1 : 0),
+      })
+      expect(await runChain(mw, chain(16))).toEqual(['STOP'])
+    })
+
+    it('打断过的复读链结束时不质询', async () => {
+      const { mw } = setup({
+        interruptTexts: ['STOP'],
+        queryTexts: ['QUERY'],
+        computeRepeatProb: () => 0,
+      })
+      expect(await runChain(mw, [...chain(6), ['别', 'X']])).toEqual(['STOP'])
     })
   })
 
