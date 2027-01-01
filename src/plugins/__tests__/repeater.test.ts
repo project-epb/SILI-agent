@@ -12,6 +12,7 @@ vi.mock('koishi', () => {
     Context: class {},
     Logger: class {},
     snakeCase,
+    Time: { second: 1000, minute: 60_000 },
     Random: {
       // 测试里通过控制 Math.random 已经能覆盖概率分支；这里固定取首元素，
       // 让 pickText 的结果可预测。
@@ -35,6 +36,10 @@ function makeMockCtx() {
       success: () => {},
       debug: () => {},
     }),
+    setTimeout: (fn: () => void, ms: number) => {
+      const timer = setTimeout(fn, ms)
+      return () => clearTimeout(timer)
+    },
     middleware: (fn: MiddlewareFn) => {
       middlewares.push(fn)
       return () => {}
@@ -198,94 +203,90 @@ describe('PluginRepeater', () => {
         ['草', 'B'],
         ['草', 'C'],
         ['草', 'D'], // 跟读
-        ['草', 'E'], // times=5, 还没到 interruptStartAt(6)
+        ['草', 'E'], // times=5
       ])
       expect(sent).toEqual(['草'])
     })
   })
 
-  describe('打断分支', () => {
-    it('跟读后 times>=interruptStartAt 命中 → 发打断语并清状态', async () => {
-      randomSpy.mockReturnValue(0)
-      const { mw } = setup({ interruptTexts: ['STOP'] })
-      const sent = await runChain(mw, [
-        ['草', 'A'], // 1
-        ['草', 'B'], // 2
-        ['草', 'C'], // 3
-        ['草', 'D'], // 4 → 跟读
-        ['草', 'E'], // 5
-        ['草', 'F'], // 6 → 打断
-      ])
-      expect(sent).toEqual(['草', 'STOP'])
+  describe('冷场分支', () => {
+    beforeEach(() => void vi.useFakeTimers())
+    afterEach(() => void vi.useRealTimers())
 
-      // state 已清，再来一条同内容应只是新链第 1 条
-      const { session, sent: tail } = makeSession({
-        content: '草',
-        userId: 'G',
-      })
-      await fire(mw, session)
-      expect(tail).toEqual([])
+    /** Send `count` repeats `gap` ms apart; returns an array later replies are added to. */
+    async function flood(
+      mw: MiddlewareFn,
+      count: number,
+      gap: number,
+      content = '草'
+    ): Promise<any[]> {
+      const all: any[] = []
+      for (let i = 0; i < count; i++) {
+        const { session } = makeSession({ content, userId: `U${i}` })
+        session.send = async (msg: any) => void all.push(msg)
+        await fire(mw, session)
+        await vi.advanceTimersByTimeAsync(gap)
+      }
+      return all
+    }
+
+    const config: Config = {
+      cooldownTexts: ['QUIET'],
+      cooldownStartAt: 10,
+      cooldownDelay: 15_000,
+    }
+
+    it('刷得再多，只要没停下来就不接话', async () => {
+      const { mw } = setup(config)
+      expect(await flood(mw, 40, 1000)).toEqual(['草'])
     })
 
-    it('打断只触发一次：跟读后概率不中再中也只发一次', async () => {
-      const { mw } = setup({ interruptTexts: ['STOP'] })
+    it('冷场后接话，一段只接一次', async () => {
+      const { mw } = setup(config)
+      const sent = await flood(mw, 20, 1000)
+      await vi.advanceTimersByTimeAsync(13_000)
+      expect(sent).toEqual(['草'])
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(sent).toEqual(['草', 'QUIET'])
 
-      // A-D 必中跟读
-      randomSpy.mockReturnValue(0)
-      await runChain(mw, [
-        ['草', 'A'],
-        ['草', 'B'],
-        ['草', 'C'],
-        ['草', 'D'],
-      ])
-
-      // E 不中
-      randomSpy.mockReturnValue(0.99)
-      const { session: s5, sent: c5 } = makeSession({
-        content: '草',
-        userId: 'E',
-      })
-      await fire(mw, s5)
-      expect(c5).toEqual([])
-
-      // F 必中 → 打断；G 同内容应被新链处理（state 已删）
-      randomSpy.mockReturnValue(0)
-      const { session: s6, sent: c6 } = makeSession({
-        content: '草',
-        userId: 'F',
-      })
-      await fire(mw, s6)
-      expect(c6).toEqual(['STOP'])
-
-      // G/H/I/J: state 重新累计，第 4 条才会再次跟读
-      randomSpy.mockReturnValue(0)
-      const tail = await runChain(mw, [
-        ['草', 'G'],
-        ['草', 'H'],
-        ['草', 'I'],
-        ['草', 'J'],
-      ])
-      expect(tail).toEqual(['草']) // 新一段的跟读
+      const more = await flood(mw, 10, 1000)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(more).toEqual([])
     })
 
-    it('未跟读则永不打断（即便 times 远超 interruptStartAt）', async () => {
-      // 用 escape hatch 强制跟读概率为 0；只用 randomSpy 的话概率曲线会
-      // 在 times=8 时封顶 1.0 仍会命中。
-      const { mw } = setup({
-        interruptTexts: ['STOP'],
-        computeRepeatProb: () => 0,
-      })
-      const sent = await runChain(mw, [
-        ['草', 'A'],
-        ['草', 'B'],
-        ['草', 'C'],
-        ['草', 'D'],
-        ['草', 'E'],
-        ['草', 'F'],
-        ['草', 'G'],
-        ['草', 'H'],
-      ])
-      expect(sent).toEqual([])
+    it('不够 cooldownStartAt 条时，冷场也不接话', async () => {
+      const { mw } = setup(config)
+      const sent = await flood(mw, 9, 1000)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(sent).toEqual(['草'])
+    })
+
+    it('有人换了话题就不再接话', async () => {
+      const { mw } = setup(config)
+      const sent = await flood(mw, 20, 1000)
+      await runChain(mw, [['吃了吗', 'X']])
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(sent).toEqual(['草'])
+    })
+
+    it('新消息还在下游处理时，倒计时已经取消', async () => {
+      const { mw } = setup(config)
+      const sent = await flood(mw, 20, 1000)
+      const { session } = makeSession({ content: '问个问题', userId: 'X' })
+      const pending = mw(
+        session,
+        () => new Promise<void>((resolve) => setTimeout(resolve, 30_000))
+      )
+      await vi.advanceTimersByTimeAsync(30_000)
+      await pending
+      expect(sent).toEqual(['草'])
+    })
+
+    it('复读停了很久才有人说话，不质询', async () => {
+      const { mw } = setup({ queryTexts: ['QUERY'], queryWithin: 60_000 })
+      await flood(mw, 5, 1000)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(await runChain(mw, [['早', 'X']])).toEqual([])
     })
   })
 
@@ -352,9 +353,9 @@ describe('PluginRepeater', () => {
   })
 
   describe('内置语料守卫', () => {
-    it('用户复读 bot 打断语 → 不跟读', async () => {
+    it('用户复读 bot 冷场语 → 不跟读', async () => {
       randomSpy.mockReturnValue(0)
-      const { mw } = setup({ interruptTexts: ['STOP'] })
+      const { mw } = setup({ cooldownTexts: ['STOP'] })
       const sent = await runChain(mw, [
         ['STOP', 'A'],
         ['STOP', 'B'],
@@ -376,9 +377,9 @@ describe('PluginRepeater', () => {
       expect(sent).toEqual([])
     })
 
-    it('用户模仿打断语后真的"草"复读：state 链照常被打断/重建', async () => {
+    it('用户模仿冷场语后真的"草"复读：state 链照常被打断/重建', async () => {
       randomSpy.mockReturnValue(0)
-      const { mw } = setup({ interruptTexts: ['STOP'] })
+      const { mw } = setup({ cooldownTexts: ['STOP'] })
       const sent = await runChain(mw, [
         ['草', 'A'],
         ['草', 'B'],
@@ -396,7 +397,7 @@ describe('PluginRepeater', () => {
     it('disableBuiltinTextGuard=true 关掉守卫', async () => {
       randomSpy.mockReturnValue(0)
       const { mw } = setup({
-        interruptTexts: ['STOP'],
+        cooldownTexts: ['STOP'],
         disableBuiltinTextGuard: true,
       })
       const sent = await runChain(mw, [
@@ -413,11 +414,6 @@ describe('PluginRepeater', () => {
     it('repeatStartAt < 3 自动夹到 3', () => {
       const { plugin } = setup({ repeatStartAt: 1 })
       expect(plugin.config.repeatStartAt).toBe(3)
-    })
-
-    it('interruptStartAt <= repeatStartAt 自动顶到 +1', () => {
-      const { plugin } = setup({ repeatStartAt: 5, interruptStartAt: 5 })
-      expect(plugin.config.interruptStartAt).toBe(6)
     })
   })
 
