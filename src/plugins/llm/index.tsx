@@ -57,6 +57,7 @@ import {
   WEB_SEARCH_TOOL,
   buildReadChannelHistoryHandler,
   buildSaveUserMemoryTool,
+  buildSearchImagesHandler,
   buildStoredChannelHistoryHandler,
   viewImageHandler,
   executeKoishiCommandHandler,
@@ -606,6 +607,11 @@ export default class PluginLLM extends BasePlugin<Config> {
             maxCallsPerTurn: webSearch.maxExtractCallsPerTurn,
           }),
       })
+      // Tavily has no image search.
+      if (webClient instanceof DeepSeekSearchClient) {
+        promptSection('search-images', 'search-images.prompt.md')
+        this.tools.register(buildSearchImagesHandler(webClient))
+      }
     }
 
     promptSection('image', 'image.prompt.md')

@@ -1,4 +1,7 @@
 import type {
+  ImageSearchClient,
+  ImageSearchInput,
+  ImageSearchResult,
   WebExtractClient,
   WebExtractResponse,
   WebSearchClient,
@@ -8,11 +11,11 @@ import type {
 const BASE_URL = 'https://api.deepseek.com/v1/tools'
 
 /** The Search API rejects longer queries with a 400. */
-export const DEEPSEEK_QUERY_MAX_CHARS = 128
+export const DEEPSEEK_QUERY_MAX_CHARS = 10_000
 
 /** What each documented status means, so the agent can tell a retry from a dead end. */
 const STATUS_REASONS: Record<number, string> = {
-  400: 'invalid request',
+  400: 'invalid request, or blocked by content review',
   401: 'API key rejected',
   402: 'account balance exhausted',
   403: 'rejected by the security check',
@@ -46,6 +49,17 @@ interface DeepSeekSearchWire {
   }[]
 }
 
+interface DeepSeekImageSearchWire {
+  results?: {
+    image?: { url?: string | null; image_alt?: string }
+    title?: string
+    url?: string
+    snippet?: string
+    summary?: string
+    site_name?: string | null
+  }[]
+}
+
 interface DeepSeekFetchWire {
   title?: string
   content?: string
@@ -61,6 +75,11 @@ export function unescapeMarkdown(text: string): string {
   return text.replace(/\\([!-/:-@[-`{-~])/g, '$1')
 }
 
+function assertQueryLength(query: string) {
+  if ([...query].length > DEEPSEEK_QUERY_MAX_CHARS)
+    throw new Error(`query 超过 ${DEEPSEEK_QUERY_MAX_CHARS} 字符，请缩短关键词`)
+}
+
 export interface DeepSeekSearchClientOptions {
   apiKey: string
   /** Per-request timeout in seconds. Default 15. */
@@ -70,9 +89,11 @@ export interface DeepSeekSearchClientOptions {
 /**
  * DeepSeek's Search and Fetch APIs. They are billed to, and authenticated
  * by, the same account as its chat models, so the `deepseek` provider's key
- * serves both. Both APIs are limited to 5 QPS per account.
+ * serves both. Both APIs are limited to 100 QPS per account.
  */
-export class DeepSeekSearchClient implements WebSearchClient, WebExtractClient {
+export class DeepSeekSearchClient
+  implements WebSearchClient, WebExtractClient, ImageSearchClient
+{
   private readonly apiKey: string
   private readonly timeoutMs: number
 
@@ -105,11 +126,7 @@ export class DeepSeekSearchClient implements WebSearchClient, WebExtractClient {
     query: string
     maxResults: number
   }): Promise<WebSearchResponse> {
-    if ([...input.query].length > DEEPSEEK_QUERY_MAX_CHARS) {
-      throw new Error(
-        `query 超过 ${DEEPSEEK_QUERY_MAX_CHARS} 字符，请缩短关键词`
-      )
-    }
+    assertQueryLength(input.query)
     const wire = await this.post<DeepSeekSearchWire>('search', {
       query: input.query,
       count: input.maxResults,
@@ -126,10 +143,31 @@ export class DeepSeekSearchClient implements WebSearchClient, WebExtractClient {
   }
 
   /**
-   * One request per URL — the API takes one — run together. The tool caps a
-   * batch at 5 URLs, within the account's 5 QPS, so a batch does not throttle
-   * itself.
+   * Images by words, or by a picture (with words as an optional hint). Results
+   * carry `image.url`, DeepSeek's own copy, and not `originurl`: the original
+   * host often refuses hotlinks. The link works for 7 days without a key.
    */
+  async searchImages(input: ImageSearchInput): Promise<ImageSearchResult[]> {
+    if (input.query) assertQueryLength(input.query)
+    const wire = await this.post<DeepSeekImageSearchWire>('search', {
+      type: input.image ? 'image_to_image' : 'text_to_image',
+      ...(input.query && { query: input.query }),
+      ...(input.image && {
+        image: { base64: Buffer.from(input.image).toString('base64') },
+      }),
+      count: input.maxResults,
+    })
+    return (wire.results ?? []).map((r) => ({
+      title: r.title ?? '',
+      pageUrl: r.url ?? '',
+      imageUrl: r.image?.url || undefined,
+      alt: r.image?.image_alt || undefined,
+      siteName: r.site_name || undefined,
+      content: r.summary || r.snippet || '',
+    }))
+  }
+
+  /** One request per URL — the API takes one — run together. */
   async extract(urls: string[]): Promise<WebExtractResponse> {
     const settled = await Promise.allSettled(
       urls.map((url) => this.post<DeepSeekFetchWire>('fetch', { url }))

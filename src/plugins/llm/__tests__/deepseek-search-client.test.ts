@@ -59,12 +59,12 @@ describe('DeepSeekSearchClient.search', () => {
     ])
   })
 
-  it('refuses a query over 128 characters before spending a request', async () => {
+  it('refuses a query over the API limit before spending a request', async () => {
     const fetch = mockFetch(() => json({ results: [] }))
     const client = new DeepSeekSearchClient({ apiKey: 'k' })
     await expect(
-      client.search({ query: '字'.repeat(129), maxResults: 5 })
-    ).rejects.toThrow(/128/)
+      client.search({ query: '字'.repeat(10_001), maxResults: 5 })
+    ).rejects.toThrow(/10000/)
     expect(fetch).not.toHaveBeenCalled()
   })
 

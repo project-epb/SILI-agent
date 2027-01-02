@@ -9,6 +9,7 @@
  *   - read-user-memory.ts       READ_USER_MEMORY_TOOL + state + run
  *   - save-user-memory.ts       buildSaveUserMemoryTool + run
  *   - web.ts                    WEB_SEARCH_TOOL + EXTRACT_WEBPAGES_TOOL + runs
+ *   - search-images.ts          SEARCH_IMAGES_TOOL + handler (DeepSeek backend only)
  */
 
 export * from './types'
@@ -18,3 +19,4 @@ export * from './save-user-memory'
 export * from './web'
 export * from './read-channel-history'
 export * from './view-image'
+export * from './search-images'

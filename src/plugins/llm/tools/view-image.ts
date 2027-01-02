@@ -1,5 +1,5 @@
 import type { ToolDefinition } from '../providers/_base'
-import { imageTag } from '../services/image-store'
+import { type ImageRef, type ImageStore, imageTag } from '../services/image-store'
 import { decodeUrl, turnImages } from '../utils/inbound-images'
 import type { ToolHandler, ToolResult } from './types'
 
@@ -25,7 +25,22 @@ export const VIEW_IMAGE_TOOL: ToolDefinition = {
   },
 }
 
-const EXPIRED = 'expired: the image can no longer be downloaded'
+export const IMAGE_EXPIRED = 'expired: the image can no longer be downloaded'
+
+/** An image argument as `TurnImages.known` holds it: an id, or a decoded URL. */
+export function normalizeImageArg(arg: unknown): string {
+  const s = String(arg).trim()
+  return /^https?:/.test(s) ? decodeUrl(s) : s
+}
+
+/** The stored image behind an id or URL, downloaded only if it is not stored already. */
+export async function loadImage(store: ImageStore, item: string): Promise<ImageRef | undefined> {
+  const isUrl = /^https?:/.test(item)
+  const stored = isUrl ? undefined : await store.get(item)
+  if (stored) return stored
+  const url = isUrl ? item : store.urlOf(item)
+  return url ? store.fetch(url) : undefined
+}
 
 export const viewImageHandler: ToolHandler = {
   definition: VIEW_IMAGE_TOOL,
@@ -33,8 +48,7 @@ export const viewImageHandler: ToolHandler = {
     const wanted = [
       ...new Set(
         (Array.isArray(args?.images) ? args.images : [])
-          .map((s: unknown) => String(s).trim())
-          .map((s: string) => (/^https?:/.test(s) ? decodeUrl(s) : s))
+          .map(normalizeImageArg)
       ),
     ] as string[]
     if (!wanted.length) return { content: 'Error: images is empty.' }
@@ -61,20 +75,14 @@ export const viewImageHandler: ToolHandler = {
         lines.push(`${item}: not attached, limit is ${cap}`)
         continue
       }
-      // Downloaded only now, and only if not stored already.
       let id: string | undefined
       try {
-        const stored = isUrl ? undefined : await store.get(item)
-        if (stored) id = stored.id
-        else {
-          const url = isUrl ? item : store.urlOf(item)
-          if (url) id = (await store.fetch(url)).id
-        }
+        id = (await loadImage(store, item))?.id
       } catch (e) {
         logger.warn('[view_image] fetch failed: %s', (e as Error)?.message ?? e)
       }
       if (!id) {
-        lines.push(`${item}: ${EXPIRED}`)
+        lines.push(`${item}: ${IMAGE_EXPIRED}`)
         continue
       }
       const ref = await store.get(id)
