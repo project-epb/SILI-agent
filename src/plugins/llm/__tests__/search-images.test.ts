@@ -27,7 +27,9 @@ function setup(results: ImageSearchResult[]) {
   const searchImages = vi.fn(async () => results)
   const tool = buildSearchImagesHandler({ searchImages })
   const source = new Uint8Array([7])
+  const html = vi.fn(async (_body: string) => new TextEncoder().encode('S'))
   const ctx = {
+    get: () => ({ html }),
     http: {
       file: async (url: string) => {
         if (url.endsWith('x')) throw new Error('404')
@@ -60,7 +62,7 @@ function setup(results: ImageSearchResult[]) {
       logger: { warn() {} },
       iteration,
     } as any) as Promise<any>
-  return { searchImages, call, turnState, source }
+  return { searchImages, call, turnState, source, html }
 }
 
 describe('search_images', () => {
@@ -71,11 +73,11 @@ describe('search_images', () => {
     )
     expect(searchImages).not.toHaveBeenCalled()
     turnImages(turnState).known.add(hex('a'))
-    await call({ image: hex('a'), query: 'q' })
+    await call({ image: hex('a'), query: 'q', max_results: 5 })
     expect(searchImages).toHaveBeenCalledWith({
       query: 'q',
       image: source,
-      maxResults: 4,
+      maxResults: 5,
     })
   })
 
@@ -86,25 +88,35 @@ describe('search_images', () => {
     expect(searchImages).not.toHaveBeenCalled()
   })
 
-  it('attaches four images per batch, and makes the rest viewable', async () => {
-    const { call, turnState } = setup([1, 2, 3, 4, 5].map(hit))
-    const out = await call({ query: 'q' })
-    expect(out.images).toEqual(['1', '2', '3', '4'].map(hex))
-    expect(out.content).toContain('未附像素')
-    expect(turnImages(turnState).known.has(hex('5'))).toBe(true)
-    expect(turnImages(turnState).seen.has(hex('5'))).toBe(false)
+  it('numbers the sheet as the text does when an image fails, with the original first', async () => {
+    const { call, turnState, html } = setup([
+      hit(1),
+      { ...hit(2), imageUrl: 'https://img/x' },
+      hit(3),
+    ])
+    turnImages(turnState).known.add(hex('a'))
+    const out = await call({ image: hex('a') })
+    const labels = [...html.mock.calls[0][0].matchAll(/>([^<>]+)<\/b>/g)]
+    expect(labels.map((m) => m[1])).toEqual(['原图', '1', '3'])
+    expect(out.content).toMatch(/## 3\. t3\n图片：<image id="333333333333"/)
   })
 
-  it('attaches one image once when several pages carry it, and keeps a result whose image fails', async () => {
-    const { call } = setup([
-      hit(1),
-      { ...hit(1), title: 'again' },
-      { ...hit(2), imageUrl: 'https://img/x' },
-    ])
+  it('counts the sheet as one image, and leaves its images viewable', async () => {
+    const { call, turnState } = setup([1, 2, 3, 4, 5].map(hit))
     const out = await call({ query: 'q' })
-    expect(out.images).toEqual([hex('1')])
-    expect(out.content).toContain('again')
-    expect(out.content).toContain('https://page/2')
+    expect(out.images).toEqual([hex('S')])
+    const state = turnImages(turnState)
+    expect(state.viewed).toBe(1)
+    expect(state.known.has(hex('5'))).toBe(true)
+    expect(state.seen.has(hex('5'))).toBe(false)
+  })
+
+  it('still lists the results when the sheet cannot be drawn', async () => {
+    const { call, html } = setup([hit(1)])
+    html.mockRejectedValue(new Error('no browser'))
+    const out = await call({ query: 'q' })
+    expect(out.images).toEqual([])
+    expect(out.content).toContain('https://page/1')
   })
 
   it('stops after the per-turn limit', async () => {

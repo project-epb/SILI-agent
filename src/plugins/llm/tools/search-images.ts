@@ -1,5 +1,6 @@
 import type { ToolDefinition } from '../providers/_base'
-import { imageTag } from '../services/image-store'
+import { type SheetCell, contactSheetHtml } from '../services/contact-sheet'
+import { type ImageRef, imageTag } from '../services/image-store'
 import { turnImages } from '../utils/inbound-images'
 import type { ToolContext, ToolHandler, ToolResult } from './types'
 import {
@@ -11,14 +12,14 @@ import {
 } from './view-image'
 
 export const IMAGE_SEARCHES_PER_TURN = 2
-const DEFAULT_RESULTS = 4
-const MAX_RESULTS = 8
+const DEFAULT_RESULTS = 8
+const MAX_RESULTS = 12
 /** A page's summary runs to 800 characters; its opening is enough to tell what the page is. */
-const SUMMARY_CHARS = 240
+const SUMMARY_CHARS = 160
 
 export const SEARCH_IMAGES_TOOL: ToolDefinition = {
   name: 'search_images',
-  description: `搜图，query 和 image 至少给一个。只给 query：按文字找图。给 image：以图搜图，找它的出处和相似图，query 作补充。结果附前 ${VIEW_IMAGES_PER_BATCH} 张图的像素，与 view_image 共用张数上限。每轮最多 ${IMAGE_SEARCHES_PER_TURN} 次。`,
+  description: `搜图，query 和 image 至少给一个。只给 query：按文字找图。给 image：以图搜图，找它的出处和相似图，query 作补充。结果附一张对照图，把搜到的图缩小拼在一起，格子上的序号对应结果编号。每轮最多 ${IMAGE_SEARCHES_PER_TURN} 次。`,
   parameters: {
     type: 'object',
     properties: {
@@ -88,6 +89,39 @@ async function storeFound(url: string, { ctx, logger }: ToolContext) {
   }
 }
 
+/**
+ * One image of everything found, for the model to compare at a glance; the
+ * picture searched by goes first. Undefined without a browser to draw it.
+ */
+async function drawSheet(
+  found: ({ image: ImageRef } | undefined)[],
+  source: string | undefined,
+  { ctx, logger }: ToolContext
+): Promise<ImageRef | undefined> {
+  const html = ctx.get('html')
+  const cells: SheetCell[] = []
+  const add = async (label: string, id: string, reference = false) => {
+    const stored = await ctx.llm.images.read(id)
+    if (stored)
+      cells.push({ label, type: stored.type, bytes: stored.bytes, reference })
+  }
+  if (source) await add('原图', source, true)
+  for (const [i, got] of found.entries())
+    if (got) await add(String(i + 1), got.image.id)
+  if (!html || !found.some(Boolean)) return
+  try {
+    const shot = await html.html(contactSheetHtml(cells), '#sheet', {
+      type: 'png',
+    })
+    return shot && (await ctx.llm.images.put(new Uint8Array(shot)))
+  } catch (e) {
+    logger.warn(
+      '[search_images] contact sheet failed: %s',
+      (e as Error)?.message ?? e
+    )
+  }
+}
+
 export function buildSearchImagesHandler(
   client: ImageSearchClient
 ): ToolHandler {
@@ -116,10 +150,11 @@ export function buildSearchImagesHandler(
           content: `Error: search_images 这一轮已经用了 ${calls} 次（上限 ${IMAGE_SEARCHES_PER_TURN}）。用已有的结果回答，没找到就如实说。`,
         }
 
+      let source: ImageRef | undefined
       let image: Uint8Array | undefined
       if (wanted) {
         try {
-          const source = await loadImage(ctx.llm.images, wanted)
+          source = await loadImage(ctx.llm.images, wanted)
           image = source && (await ctx.llm.images.read(source.id))?.bytes
         } catch (e) {
           logger.warn(
@@ -153,30 +188,36 @@ export function buildSearchImagesHandler(
 
       if (state.batch.iteration !== iteration)
         state.batch = { iteration, count: 0 }
-      const attached: string[] = []
+      const room =
+        state.batch.count < VIEW_IMAGES_PER_BATCH &&
+        state.viewed < VIEW_IMAGES_PER_TURN
+      const sheet = room
+        ? await drawSheet(found, source?.id, toolCtx)
+        : undefined
+      if (sheet) {
+        // Only the sheet was seen: an image in it can still be viewed in full.
+        state.known.add(sheet.id)
+        state.seen.add(sheet.id)
+        state.batch.count++
+        state.viewed++
+      }
+
       const lines = [
-        image
-          ? '# 以图搜图结果\n搜不到原图时，这里列的也会是长得像的别的图。逐张和原图对比画面，是同一幅才能用它说出处；都不是就是没找到原图。页面讲的也未必是它配的这张图，几条说法对得上才可信。'
-          : `# 搜图结果："${query}"`,
+        image ? '# 以图搜图结果' : `# 搜图结果："${query}"`,
+        sheet
+          ? `对照图：${imageTag(sheet)}，附在下方，格子上的序号就是结果编号${image ? '，红框是原图' : ''}。看不清的用 view_image 看那一张。`
+          : '这次没有附对照图，要看画面请用 view_image。',
       ]
+      if (image)
+        lines.push(
+          '搜不到原图时，这里列的也会是长得像的别的图。逐张和原图对比画面，是同一幅才能用它说出处；都不是就是没找到原图。页面讲的也未必是它配的这张图，几条说法对得上才可信。'
+        )
       results.forEach((r, i) => {
         lines.push('', `## ${i + 1}. ${r.title.trim() || '(无标题)'}`)
         const got = found[i]
         if (got) {
-          const { id } = got.image
-          state.known.add(id)
-          let note = ''
-          if (state.seen.has(id)) note = '（像素在前文或下方已有）'
-          else if (
-            state.batch.count < VIEW_IMAGES_PER_BATCH &&
-            state.viewed < VIEW_IMAGES_PER_TURN
-          ) {
-            state.seen.add(id)
-            state.batch.count++
-            state.viewed++
-            attached.push(id)
-          } else note = '（未附像素）'
-          lines.push(`图片：${imageTag(got.image)}${note}`)
+          state.known.add(got.image.id)
+          lines.push(`图片：${imageTag(got.image)}`)
           if (got.ref) lines.push(`发送：[koishi:img ref="${got.ref}"]`)
         } else lines.push('图片：没能下载')
         lines.push(
@@ -189,7 +230,7 @@ export function buildSearchImagesHandler(
             `页面摘要：${text.length > SUMMARY_CHARS ? `${text.slice(0, SUMMARY_CHARS)}…` : text}`
           )
       })
-      return { content: lines.join('\n'), images: attached }
+      return { content: lines.join('\n'), images: sheet ? [sheet.id] : [] }
     },
   }
 }
